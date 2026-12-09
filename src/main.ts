@@ -1,8 +1,8 @@
-import ExidySorcerer from './ExidySorcerer'
-import ExidyFile from './ExidyFile'
-import ExidyFileBinaryAjax from './ExidyFileBinaryAjax'
-import BrowserKeyboard from './ExidyBrowserKeyboard';
-import ElementPrinter from './ExidyElementPrinter';
+import ExidySorcerer from './ExidySorcerer.js';
+import ExidyFile from './ExidyFile.js';
+import ExidyFileBinaryAjax from './ExidyFileBinaryAjax.js';
+import BrowserKeyboard from './ExidyBrowserKeyboard.js';
+import ElementPrinter from './ExidyElementPrinter.js';
 
 const screenContainer = <HTMLDivElement>document.getElementById('exidy-screen-container');
 const printerPaper = <HTMLElement>document.getElementById('exidyPaper');
@@ -16,28 +16,28 @@ screenContainer.appendChild(exidySorcerer.screenCanvas);
 
 //exidySorcerer.load('galx.snp');
 //exidySorcerer.loadRomPack('Exidy Standard Basic Ver 1.0 (1978).ROM');
-//exidySorcerer.loadRomPack('Exidy Z80 Development Pac (1979).ROM');
-//exidySorcerer.loadRomPack('Exidy Word Processor Pac (1979).ROM');
 //exidySorcerer.loadDisk(0, 'disk1.dsk');
-//exidySorcerer.loadDisk(1, 'disk2.dsk');
-//exidySorcerer.loadDisk(2, 'disk3.dsk');
-//exidySorcerer.loadDisk(3, 'disk4.dsk');
 //exidySorcerer.loadTape(0, 'chomp.tape');
 
-screenContainer.addEventListener('keydown', (key) => {
-	keyboard.browserKeyDown(key.keyCode);
-	key.stopPropagation();
-	key.preventDefault();
+screenContainer.addEventListener('keydown', (event) => {
+	if (keyboard.keyDown(event)) {
+		event.stopPropagation();
+		event.preventDefault();
+	}
 });
 
-screenContainer.addEventListener('keyup', (key) => {
-	keyboard.browserKeyUp(key.keyCode);
-	key.stopPropagation();
-	key.preventDefault();
+screenContainer.addEventListener('keyup', (event) => {
+	if (keyboard.keyUp(event)) {
+		event.stopPropagation();
+		event.preventDefault();
+	}
 });
+
+screenContainer.addEventListener('blur', () => keyboard.releaseAll());
 
 const printer = new ElementPrinter(printerPaper);
 
 //exidySorcerer.centronics = printer;
 
 exidySorcerer.run();
+screenContainer.focus();

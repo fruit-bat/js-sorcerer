@@ -1,7 +1,8 @@
 'use strict';
-import Monostable from './ExidyMonostable';
+import Monostable from './ExidyMonostable.js';
 export default class TapeUnit {
     constructor(motorControl) {
+        this.tape = null;
         this.recordListener = null;
         this._motorControl = motorControl;
         this._recordMonostable = new Monostable(2000, recording => {
@@ -11,10 +12,13 @@ export default class TapeUnit {
         });
     }
     get readyForRead() {
-        return this.tape && this._motorControl.motorOn;
+        return !!this.tape && this._motorControl.motorOn;
     }
     get readyForWrite() {
-        return this.tape && this._motorControl.motorOn;
+        return !!this.tape && this._motorControl.motorOn;
+    }
+    get motorOn() {
+        return this._motorControl.motorOn;
     }
     set motorListener(listener) {
         this._motorControl.listener = listener;
@@ -23,12 +27,17 @@ export default class TapeUnit {
         return this._motorControl.listener;
     }
     writeByte(data) {
-        this._recordMonostable.activate();
         if (this.readyForWrite) {
+            this._recordMonostable.activate();
             this.tape.writeByte(this._motorControl.baud, data);
         }
     }
     readByte() {
         return this.readyForRead ? this.tape.readByte(this._motorControl.baud) : 0;
     }
+    reset() {
+        this._motorControl.reset();
+        this._recordMonostable.cancel();
+    }
 }
+//# sourceMappingURL=ExidyTapeUnit.js.map

@@ -1,18 +1,18 @@
 {
-	"compilerOptions": {
-		"moduleResolution": "node",
-		"module": "es6",
-		"sourceMap": true,
-		"target": "es6",
-		"watch": true,
-		"listFiles": true,
-		"removeComments": true,
-		"baseUrl": ".",
-		"paths": {
-			"Z80" : ["node_modules/z80/src/Z80"]
-		}
-	},
-	"include": [
-		"src/**/*.ts"
-	]
+  "compilerOptions": {
+    "target": "es2020",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["es2020", "dom"],
+    "outDir": "dist",
+    "rootDir": "src",
+    "declaration": true,
+    "sourceMap": true,
+    "removeComments": false,
+    "strict": false,
+    "noImplicitReturns": true,
+    "skipLibCheck": true
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/main.ts"]
 }

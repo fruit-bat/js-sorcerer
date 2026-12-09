@@ -1,6 +1,11 @@
 'use strict';
-import Ram from './ExidyMemoryRam';
-import { CHARS_START } from './ExidyMemory';
+import Ram from './ExidyMemoryRam.js';
+import { CHARS_START } from './ExidyMemory.js';
+//
+// 0xF800 - 0xFBFF - ASCII ROM character set
+// 0xFC00 - 0xFDFF - Standard graphics
+// 0xFE00 - 0xFFFF - User defined graphics
+//
 export default class ExidyCharacters extends Ram {
     constructor(memory, charsCanvas, charUpdated) {
         super(memory);
@@ -39,3 +44,4 @@ export default class ExidyCharacters extends Ram {
         }
     }
 }
+//# sourceMappingURL=ExidyCharacters.js.map

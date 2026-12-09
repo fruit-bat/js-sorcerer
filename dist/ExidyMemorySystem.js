@@ -1,12 +1,13 @@
 'use strict';
-import MemoryTyped from './ExidyMemoryTyped';
-import MemoryTypes from './ExidyMemoryTypes';
-import MemoryRegion from './ExidyMemoryRegion';
-import { MEMORY_SIZE_IN_BYTES } from './ExidyMemory';
-import Ram from './ExidyMemoryRam';
-import Rom from './ExidyMemoryRom';
-import ExidyCharacters from './ExidyCharacters';
-import ExidyScreen from './ExidyScreen';
+import MemoryTyped from './ExidyMemoryTyped.js';
+import MemoryTypes from './ExidyMemoryTypes.js';
+import MemoryRegion from './ExidyMemoryRegion.js';
+import { MEMORY_SIZE_IN_BYTES } from './ExidyMemory.js';
+import Ram from './ExidyMemoryRam.js';
+import Rom from './ExidyMemoryRom.js';
+import ExidyCharacters from './ExidyCharacters.js';
+import ExidyScreen from './ExidyScreen.js';
+import { MEM_DISK_REG_START, MEM_DISK_REG_LEN } from './ExidyDiskSystem.js';
 class Multiplexor {
     constructor(nomem) {
         this._ignoreBits = 7;
@@ -65,9 +66,10 @@ class Multiplexor {
     }
 }
 export default class MemorySystem {
+    // TODO Pass in disk system handler
     constructor() {
         this._memory = new Uint8Array(MEMORY_SIZE_IN_BYTES);
-        this._handlerMap = new Map();
+        this._handlerMap = {};
         const charsCanvas = document.createElement('canvas');
         charsCanvas.width = 2048;
         charsCanvas.height = 8;
@@ -125,7 +127,22 @@ export default class MemorySystem {
         this.loadRom(data, MemoryTypes.DiskSystemRom);
     }
     loadDiskSystem(diskSystem) {
-        this.multiplexor.setHandler(new MemoryTyped(diskSystem, MemoryTypes.DiskSystemInterface));
+        // Only the first few bytes of the block are disk controller registers;
+        // the rest of the block behaves as RAM.
+        const ram = this._ram;
+        const regEnd = MEM_DISK_REG_START + MEM_DISK_REG_LEN;
+        const memory = {
+            readByte: (address) => address < regEnd ? diskSystem.readByte(address) : ram.readByte(address),
+            writeByte: (address, data) => {
+                if (address < regEnd)
+                    diskSystem.writeByte(address, data);
+                else
+                    ram.writeByte(address, data);
+            }
+        };
+        const handler = new MemoryTyped(memory, MemoryTypes.DiskSystemInterface);
+        this._handlerMap[MemoryTypes.DiskSystemInterface.code] = handler;
+        this.multiplexor.setHandler(handler);
     }
     loadAsciiCharacterRom(data) {
         this.loadRom(data, MemoryTypes.AsciiCharacterRom);
@@ -138,11 +155,12 @@ export default class MemorySystem {
         this._memory.fill(0, MemoryTypes.RomPack8K.start, MemoryTypes.RomPack8K.start + MemoryTypes.RomPack8K.length);
     }
     getSnp2RegionsSize() {
-        return 1 +
+        return 1 + // 1 byte for number of regions
             MemoryRegion.getSnp2Size() * this.getRegions().length;
     }
     saveSnp2Regions(data, address) {
         const regions = this.getRegions();
+        // TODO Check we have less that 256 regions
         data[address++] = regions.length;
         for (let i = 0; i < regions.length; ++i) {
             address += regions[i].saveSnp2(data, address);
@@ -168,9 +186,11 @@ export default class MemorySystem {
         this._memory.set(data.subarray(address, regionsAddress));
         this.loadSnp2Regions(data, regionsAddress);
     }
+    // Deprecated
     load(data, address, start = 0) {
         this._memory.set(data.subarray(start), address);
     }
+    // Deprecated
     get memory() {
         return this.multiplexor;
     }
@@ -187,3 +207,4 @@ export default class MemorySystem {
         return this.multiplexor.getRegions();
     }
 }
+//# sourceMappingURL=ExidyMemorySystem.js.map

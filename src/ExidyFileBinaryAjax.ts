@@ -1,7 +1,7 @@
-'use scrict';
+'use strict';
 
-import ExidyFile from './ExidyFile';
-import BinaryAjax from './BinaryAjax';
+import ExidyFile from './ExidyFile.js';
+import BinaryAjax from './BinaryAjax.js';
 
 export default class ExidyFileBinaryAjax implements ExidyFile {
     public read(url: string): Promise<Uint8Array> {

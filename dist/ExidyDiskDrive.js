@@ -1,16 +1,24 @@
 'use strict';
-import { SECTORS_PER_TRACK, NUMBER_OF_TRACKS, BYTES_PER_SECTOR } from './ExidyDiskConsts';
-import Monostable from './ExidyMonostable';
-const ACTIVE_FOR_TICKS = 400;
+import { SECTORS_PER_TRACK, NUMBER_OF_TRACKS, BYTES_PER_SECTOR, ACTIVE_FOR_TICKS } from './ExidyDiskConsts.js';
+import Monostable from './ExidyMonostable.js';
+/**
+ * One Micropolis-style hard-sectored drive of the Exidy disk system.
+ *
+ * Behaviour follows the pico-sorcerer-2 implementation: the sector under the
+ * head advances on every tick; when a new sector arrives, the drive latches
+ * the position to read from/write to and raises "data ready".
+ */
 export default class ExidyDiskDrive {
     constructor(unitNumber) {
         this._activeCount = 0;
         this._sectorNumber = 0;
         this._trackNumber = 0;
         this._newSector = false;
-        this._disk = null;
         this._sectorIndex = 0;
-        this._writeIndex = 0;
+        this._dataReady = false;
+        this._seekTrack = 0;
+        this._seekSector = 0;
+        this._disk = null;
         this.motorListener = null;
         this.writeListener = null;
         this._unitNumber = unitNumber;
@@ -24,26 +32,52 @@ export default class ExidyDiskDrive {
         return 'ABCD'.charAt(this._unitNumber);
     }
     set disk(disk) {
-        this._disk = disk;
+        this.insert(disk);
     }
     get disk() {
         return this._disk;
     }
+    insert(disk) {
+        const previous = this._disk;
+        if (disk === null) {
+            this.deactivate();
+        }
+        this._disk = disk;
+        this._dataReady = false;
+        return previous;
+    }
+    eject() {
+        return this.insert(null);
+    }
     diskIn() {
-        return this._disk != null;
+        return this._disk !== null;
+    }
+    get trackNumber() {
+        return this._trackNumber;
     }
     dataReady() {
-        return true;
+        return this._dataReady;
     }
     home() {
         return this._trackNumber === 0;
     }
+    keepActive() {
+        if (this.active()) {
+            this._activeCount = ACTIVE_FOR_TICKS;
+        }
+    }
     stepForward() {
-        if (this._trackNumber < (NUMBER_OF_TRACKS - 1)) {
+        this._dataReady = false;
+        this._sectorIndex = 0;
+        this.keepActive();
+        if (this._trackNumber < NUMBER_OF_TRACKS - 1) {
             ++this._trackNumber;
         }
     }
     stepBackward() {
+        this._dataReady = false;
+        this._sectorIndex = 0;
+        this.keepActive();
         if (this._trackNumber > 0) {
             --this._trackNumber;
         }
@@ -52,58 +86,47 @@ export default class ExidyDiskDrive {
         return this._activeCount > 0;
     }
     activate() {
-        if (this._activeCount === 0) {
+        this._dataReady = false;
+        this._sectorIndex = 0;
+        this._sectorNumber = 0;
+        if (this._disk !== null && this._activeCount === 0) {
+            this._activeCount = ACTIVE_FOR_TICKS;
+            this.seekDisk();
             if (this.motorListener)
                 this.motorListener(true);
-            this._activeCount = ACTIVE_FOR_TICKS;
         }
     }
-    writeReg0(b) {
-        switch (b) {
-            case 0xA0:
-                break;
-            case 0x20:
-            case 0x21:
-                this.activate();
-                break;
-            case 0x60:
-                this.stepBackward();
-                break;
-            case 0x61:
-                this.stepForward();
-                break;
-        }
+    deactivate() {
+        const wasActive = this.active();
+        this._activeCount = 0;
+        this._sectorNumber = 0;
+        this._trackNumber = 0;
+        this._newSector = false;
+        this._dataReady = false;
+        this._sectorIndex = 0;
+        if (wasActive && this.motorListener)
+            this.motorListener(false);
+    }
+    reset() {
+        this.deactivate();
+        this._writeMonostable.cancel();
     }
     readyWrite() {
-        this._writeIndex = 0;
+        this.keepActive();
     }
-    writeReg1(b) {
-        switch (b) {
-            case 0xA0:
-                break;
-            case 0x20:
-            case 0x21:
-                this.activate();
-                break;
-            case 0x60:
-                this.stepBackward();
-                break;
-            case 0x61:
-                this.stepForward();
-                break;
-        }
+    seekDisk() {
+        this._seekTrack = this._trackNumber;
+        this._seekSector = this._sectorNumber;
     }
     writeReg2(b) {
-        if (this.active()) {
-            this._activeCount = ACTIVE_FOR_TICKS;
+        this.keepActive();
+        if (this._disk !== null && this.active() && this._sectorIndex < BYTES_PER_SECTOR) {
+            this._writeMonostable.activate();
+            this._disk.write(this._seekTrack, this._seekSector, this._sectorIndex++, b);
         }
-        this._writeMonostable.activate();
-        this._disk.write(this._trackNumber, this._sectorNumber, this._writeIndex++, b);
     }
     readReg0() {
-        if (this.active()) {
-            this._activeCount = ACTIVE_FOR_TICKS;
-        }
+        this.keepActive();
         let r = this._sectorNumber;
         if (this._newSector) {
             r |= 0x80;
@@ -111,41 +134,35 @@ export default class ExidyDiskDrive {
         }
         return r;
     }
-    readReg1() {
-        let r = 0;
-        if (this.active())
-            r |= 0x20;
-        if (this.home())
-            r |= 0x08;
-        if (this.dataReady())
-            r |= 0x80;
-        return r;
-    }
     readReg2() {
-        if (this.active()) {
-            this._activeCount = ACTIVE_FOR_TICKS;
-        }
-        if (this._disk != null) {
-            if (this._sectorIndex < BYTES_PER_SECTOR) {
-                let data = this._disk.read(this._trackNumber, this._sectorNumber, this._sectorIndex++);
-                return data & 0xff;
-            }
+        this.keepActive();
+        if (this._disk !== null && this.active() && this._sectorIndex < BYTES_PER_SECTOR) {
+            return this._disk.read(this._seekTrack, this._seekSector, this._sectorIndex++) & 0xff;
         }
         return 0;
     }
     tick() {
-        if (this.active()) {
-            this._sectorNumber++;
-            this._sectorIndex = 0;
-            if (this._sectorNumber >= SECTORS_PER_TRACK) {
-                this._sectorNumber = 0;
-            }
-            this._newSector = true;
-            this._activeCount--;
-            if (!this.active()) {
-                if (this.motorListener)
-                    this.motorListener(false);
-            }
+        if (!this.active())
+            return;
+        this._sectorNumber++;
+        // A transfer is in progress: hold off the next sector once
+        if (this._sectorIndex > 0 && this._sectorIndex < BYTES_PER_SECTOR && this._dataReady) {
+            this._dataReady = false;
+            return;
+        }
+        this._dataReady = true;
+        this._sectorIndex = 0;
+        if (this._sectorNumber >= SECTORS_PER_TRACK) {
+            this._sectorNumber = 0;
+        }
+        this._newSector = true;
+        this._activeCount--;
+        if (!this.active()) {
+            this.deactivate();
+        }
+        else {
+            this.seekDisk();
         }
     }
 }
+//# sourceMappingURL=ExidyDiskDrive.js.map

@@ -1,6 +1,6 @@
 'use strict';
-import Ram from './ExidyMemoryRam';
-import { SCREEN_START, SCREEN_SIZE_BYTES } from './ExidyMemory';
+import Ram from './ExidyMemoryRam.js';
+import { SCREEN_START, SCREEN_SIZE_BYTES } from './ExidyMemory.js';
 export default class ExidyScreen extends Ram {
     constructor(memory, charsCanvas) {
         super(memory);
@@ -44,3 +44,4 @@ export default class ExidyScreen extends Ram {
         }
     }
 }
+//# sourceMappingURL=ExidyScreen.js.map

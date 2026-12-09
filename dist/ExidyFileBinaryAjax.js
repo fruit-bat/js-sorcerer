@@ -1,5 +1,5 @@
-'use scrict';
-import BinaryAjax from './BinaryAjax';
+'use strict';
+import BinaryAjax from './BinaryAjax.js';
 export default class ExidyFileBinaryAjax {
     read(url) {
         return BinaryAjax.read(url).then((data) => {
@@ -8,3 +8,4 @@ export default class ExidyFileBinaryAjax {
         });
     }
 }
+//# sourceMappingURL=ExidyFileBinaryAjax.js.map

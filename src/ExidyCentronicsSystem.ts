@@ -1,8 +1,8 @@
 'use strict';
 
-import Input from './ExidyInput';
-import Output from './ExidyOutput';
-import Centronics from './ExidyCentronics';
+import Input from './ExidyInput.js';
+import Output from './ExidyOutput.js';
+import Centronics from './ExidyCentronics.js';
 
 
 export default class CentronicsSystem implements Input, Output {

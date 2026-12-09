@@ -1,9 +1,9 @@
 'use strict';
 
-import Input from './ExidyInput';
-import Output from './ExidyOutput';
-import TapeUnit from './ExidyTapeUnit';
-import TapeUnitMotorControl from './ExidyTapeUnitMotorControl';
+import Input from './ExidyInput.js';
+import Output from './ExidyOutput.js';
+import TapeUnit from './ExidyTapeUnit.js';
+import TapeUnitMotorControl from './ExidyTapeUnitMotorControl.js';
 
 
 class TapeSystemStatus implements Input {
@@ -19,20 +19,20 @@ class TapeSystemStatus implements Input {
         let status = 0xfc;
 
         //
-        // This is the tape control line port
+        // This is the tape UART status port
         //
         // Bit Function
         // ==================================
-        // 0   Ready for input
-        // 1   Ready for output
+        // 0   Transmitter buffer empty (ready for output)
+        // 1   Data available (ready for input)
         //
         // Bits are active high
         //
 
         for (let i = 0; i < this._tapeUnits.length; ++i) {
-            let tapeUnit = this._tapeUnits[i];
-            if (tapeUnit.readyForRead) status |= 0x01;
-            if (tapeUnit.readyForWrite) status |= 0x02;
+            const tapeUnit = this._tapeUnits[i];
+            if (tapeUnit.readyForWrite) status |= 0x01;
+            if (tapeUnit.readyForRead) status |= 0x02;
         }
 
         return status;
@@ -49,8 +49,7 @@ class TapeSystemData implements Input, Output {
 
     writeByte(address: number, data: number): void {
         for (let i = 0; i < this._tapeUnits.length; ++i) {
-            let tapeUnit = this._tapeUnits[i];
-            tapeUnit.writeByte(data);
+            this._tapeUnits[i].writeByte(data);
         }
     }
 
@@ -120,5 +119,11 @@ export default class TapeSystem {
 
     public getUnit(unit : number): TapeUnit {
         return this._tapeUnits[unit];
+    }
+
+    public reset(): void {
+        for (let i = 0; i < this._tapeUnits.length; ++i) {
+            this._tapeUnits[i].reset();
+        }
     }
 }

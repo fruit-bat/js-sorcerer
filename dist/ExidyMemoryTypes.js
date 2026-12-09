@@ -1,9 +1,9 @@
 'use strict';
-import MemoryType from './ExidyMemoryType';
-export default class ExidyMemoryTypes {
+import MemoryType from './ExidyMemoryType.js';
+class ExidyMemoryTypes {
     static getMap() {
         if (ExidyMemoryTypes._map === null) {
-            ExidyMemoryTypes._map = new Map();
+            ExidyMemoryTypes._map = {};
             ExidyMemoryTypes._map[ExidyMemoryTypes.None.code] = ExidyMemoryTypes.None;
             ExidyMemoryTypes._map[ExidyMemoryTypes.Ram.code] = ExidyMemoryTypes.Ram;
             ExidyMemoryTypes._map[ExidyMemoryTypes.DiskSystemRom.code] = ExidyMemoryTypes.DiskSystemRom;
@@ -18,7 +18,11 @@ export default class ExidyMemoryTypes {
         return ExidyMemoryTypes._map;
     }
     static getType(code) {
-        return ExidyMemoryTypes.getMap()[code];
+        const type = ExidyMemoryTypes.getMap()[code];
+        if (type === undefined) {
+            throw new Error('Unknown memory type code ' + code);
+        }
+        return type;
     }
 }
 ExidyMemoryTypes.UserCharacterRam = new MemoryType(9, 'User defined character RAM', 0xFC00, 0xFFFF);
@@ -32,3 +36,5 @@ ExidyMemoryTypes.DiskSystemRom = new MemoryType(2, 'Disk system ROM', 0xBC00, 0x
 ExidyMemoryTypes.Ram = new MemoryType(1, 'RAM', 0x0000, 0xBFFF);
 ExidyMemoryTypes.None = new MemoryType(0, 'None', 0x0000, 0xFFFF);
 ExidyMemoryTypes._map = null;
+export default ExidyMemoryTypes;
+//# sourceMappingURL=ExidyMemoryTypes.js.map

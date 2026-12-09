@@ -1,7 +1,7 @@
 'use strict';
 
-import Ram from './ExidyMemoryRam';
-import {CHARS_START} from './ExidyMemory';
+import Ram from './ExidyMemoryRam.js';
+import {CHARS_START} from './ExidyMemory.js';
 
 //
 // 0xF800 - 0xFBFF - ASCII ROM character set

@@ -1,7 +1,7 @@
 'use strict';
 
-import Input from './ExidyInput';
-import Output from './ExidyOutput';
+import Input from './ExidyInput.js';
+import Output from './ExidyOutput.js';
 
 class NoInput implements Input {
     readByte(address: number): number {

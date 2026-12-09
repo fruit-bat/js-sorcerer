@@ -1,4 +1,8 @@
 'use strict';
+/**
+ * Re-triggerable monostable: calls the listener with true when first
+ * activated and with false once it has not been activated for a period.
+ */
 export default class ExidyMonostable {
     constructor(periodMillis, listener) {
         this._activate = false;
@@ -18,11 +22,18 @@ export default class ExidyMonostable {
                     this._activate = false;
                 }
                 else {
-                    clearInterval(this._interval);
-                    this._interval = null;
-                    this._listener(false);
+                    this.cancel();
                 }
             }, this._periodMillis);
         }
     }
+    cancel() {
+        if (this._interval) {
+            clearInterval(this._interval);
+            this._interval = null;
+            this._activate = false;
+            this._listener(false);
+        }
+    }
 }
+//# sourceMappingURL=ExidyMonostable.js.map

@@ -1,21 +1,47 @@
 'use strict';
 
-import { ExidyZ80 as Z80 } from './ExidyZ80';
-import ExidyFile from './ExidyFile';
-import DropZone from './DropZone';
-import MemorySystem from './ExidyMemorySystem';
-import { IoSystem } from './ExidyIo';
-import Keyboard from './ExidyKeyboard';
-import ExidyArrayDisk from './ExidyArrayDisk';
-import ExidyDiskSystem from './ExidyDiskSystem';
-import ExidyDisk from './ExidyDisk';
-import TapeSystem from './ExidyTapeSystem';
-import ArrayTape from './ExidyArrayTape';
-import Centronics from './ExidyCentronics';
-import CentronicsSystem from './ExidyCentronicsSystem';
-import MemoryRegion from './ExidyMemoryRegion';
+import { ExidyZ80 as Z80 } from './ExidyZ80.js';
+import ExidyFile from './ExidyFile.js';
+import DropZone from './DropZone.js';
+import MemorySystem from './ExidyMemorySystem.js';
+import { IoSystem } from './ExidyIo.js';
+import Keyboard from './ExidyKeyboard.js';
+import ExidyArrayDisk from './ExidyArrayDisk.js';
+import ExidyDiskSystem from './ExidyDiskSystem.js';
+import ExidyDisk from './ExidyDisk.js';
+import TapeSystem from './ExidyTapeSystem.js';
+import ArrayTape from './ExidyArrayTape.js';
+import Centronics from './ExidyCentronics.js';
+import CentronicsSystem from './ExidyCentronicsSystem.js';
+import MemoryRegion from './ExidyMemoryRegion.js';
+import Output from './ExidyOutput.js';
+import ExidyAudioOutput from './ExidyAudioOutput.js';
 
-const CYCLES_PER_DISK_TICK = 100000;
+// The Sorcerer's Z80 runs at 4MHz
+export const CPU_CYCLES_PER_SECOND = 4000000;
+
+// CPU cycles for a sector to pass under the disk head:
+//   300rpm, 16 sectors per track, 4MHz CPU
+//   (4 * 10^6) / ((300 / 60) * 16) = 50000
+const CYCLES_PER_DISK_TICK = 50000;
+
+// How often the emulator gets a slice of time to run
+const TIMER_INTERVAL_MS = 5;
+
+// Never try to catch up on more than this much lost time (e.g. after the
+// browser tab has been in the background)
+const MAX_CATCH_UP_MS = 50;
+
+// When not governed, how long to run for per slice
+const UNGOVERNED_SLICE_MS = 12;
+
+/** Latches the last value written to the parallel port, which drives the sound output. */
+class ParallelPortLatch implements Output {
+    public value = 0;
+    writeByte(address: number, data: number): void {
+        this.value = data;
+    }
+}
 
 export default class ExidySorcerer {
 
@@ -25,12 +51,22 @@ export default class ExidySorcerer {
     private ready: Promise<any>;
     private filesystem: ExidyFile;
     private diskSystem: ExidyDiskSystem;
-    private cycles: number;
-    private typeSystem = new TapeSystem();
+    private diskCycles = 0;
+    private tapeSystem = new TapeSystem();
     private centronicsSystem = new CentronicsSystem();
+    private parallelPort = new ParallelPortLatch();
     private _keyboard = new Keyboard();
-    private _govern: Boolean = true;
-    private _running: Boolean = false;
+    private _govern = true;
+    private _speed = 1;
+    private _running = false;
+    private _timer: ReturnType<typeof setInterval> = null;
+    private _lastTime = 0;
+    private _cycleBudget = 0;
+
+    private _audio: ExidyAudioOutput = null;
+    private _audioBuffer: Float32Array = null;
+    private _audioIndex = 0;
+    private _audioPhase = 0;
 
     private readRom(name: string): Promise<Uint8Array> {
         return this.filesystem.read('roms/' + name);
@@ -56,12 +92,13 @@ export default class ExidySorcerer {
         this.io = new IoSystem();
         this.io.output.addHandler(0xFE, this._keyboard);
         this.io.input.setHandler(0xFE, this._keyboard);
-        this.io.output.addHandler(0xFE, this.typeSystem.control);
-        this.io.output.addHandler(0xFC, this.typeSystem.dataOutput);
-        this.io.input.setHandler(0xFC, this.typeSystem.dataInput);
-        this.io.input.setHandler(0xFD, this.typeSystem.status);
+        this.io.output.addHandler(0xFE, this.tapeSystem.control);
+        this.io.output.addHandler(0xFC, this.tapeSystem.dataOutput);
+        this.io.input.setHandler(0xFC, this.tapeSystem.dataInput);
+        this.io.input.setHandler(0xFD, this.tapeSystem.status);
         this.io.input.setHandler(0xFF, this.centronicsSystem);
         this.io.output.addHandler(0xFF, this.centronicsSystem);
+        this.io.output.addHandler(0xFF, this.parallelPort);
 
         this.cpu = new Z80(this.memorySystem.memory, this.io.input, this.io.output);
 
@@ -77,15 +114,20 @@ export default class ExidySorcerer {
             })
         ]).then(() => {
             this.diskSystem = new ExidyDiskSystem(this.memorySystem);
-        }).then(() => {
             this.memorySystem.updateCharacters();
             this.memorySystem.updateScreen();
             this.reset();
         });
+        this.ready.catch(err => console.error('Exidy Sorcerer failed to start', err));
 
         new DropZone(this.memorySystem.screenCanvas, (buffer) => {
-            this.loadSnpFromArray(new Uint8Array(buffer));
+            this.ready.then(() => this.loadSnpFromArray(new Uint8Array(buffer)));
         });
+    }
+
+    /** Resolves once the ROMs have loaded and the machine has been reset. */
+    public whenReady(): Promise<void> {
+        return this.ready.then(() => undefined);
     }
 
     public get keyboard(): Keyboard {
@@ -104,11 +146,20 @@ export default class ExidySorcerer {
         this.memorySystem.loadRomPack8K(data);
     }
 
-    private loadSnpFromArray(data: Uint8Array): void {
+    public loadSnpFromArray(data: Uint8Array): void {
         this.memorySystem.load(data, 0x0000, 28);
         this.memorySystem.updateCharacters();
         this.memorySystem.updateScreen();
         this.cpu.load(data);
+    }
+
+    /** Snapshot the CPU and all 64K of memory in .snp format. */
+    public saveSnpToArray(): Uint8Array {
+        const header = this.cpu.save();
+        const data = new Uint8Array(header.length + 0x10000);
+        data.set(header, 0);
+        data.set(this.memorySystem.getMem(0, 0x10000), header.length);
+        return data;
     }
 
     public obtainDiskSystem(): Promise<ExidyDiskSystem> {
@@ -144,14 +195,14 @@ export default class ExidySorcerer {
 
     public obtainTapeSystem(): Promise<TapeSystem> {
       return this.ready.then(() => {
-        return this.typeSystem;
+        return this.tapeSystem;
       });
     }
 
     public loadTape(unit: number, file: string): void {
         this.ready = this.ready.then(() => {
             return this.filesystem.read('tapes/' + file).then((data) => {
-                this.typeSystem.units[unit].tape = new ArrayTape(data);
+                this.tapeSystem.units[unit].tape = new ArrayTape(data);
             });
         });
     }
@@ -160,12 +211,43 @@ export default class ExidySorcerer {
         this.centronicsSystem.device = device;
     }
 
-    public set govern(govern: Boolean) {
-      console.log('govern: ' + govern);
+    /** When true (the default) the CPU runs at the speed of a real Sorcerer. */
+    public set govern(govern: boolean) {
       this._govern = govern;
+      this._cycleBudget = 0;
     }
 
-    public getMem(start, length): Uint8Array {
+    public get govern(): boolean {
+      return this._govern;
+    }
+
+    /** Speed multiplier used when governed (1 = 4MHz, 2 = 8MHz, ...). */
+    public set speed(speed: number) {
+      this._speed = speed > 0 ? speed : 1;
+      this._cycleBudget = 0;
+    }
+
+    public get speed(): number {
+      return this._speed;
+    }
+
+    /** Where to send sound (generated from the parallel port); null for silence. */
+    public set audioOutput(audio: ExidyAudioOutput) {
+      this._audio = audio;
+      this._audioBuffer = audio ? new Float32Array(Math.ceil(audio.sampleRate / 50)) : null;
+      this._audioIndex = 0;
+      this._audioPhase = 0;
+    }
+
+    public get audioOutput(): ExidyAudioOutput {
+      return this._audio;
+    }
+
+    public get running(): boolean {
+      return this._running;
+    }
+
+    public getMem(start: number, length: number): Uint8Array {
       return this.memorySystem.getMem(start, length);
     }
 
@@ -173,76 +255,92 @@ export default class ExidySorcerer {
       return this.memorySystem.getRegions();
     }
 
+    /** Equivalent to pressing the reset keys: resets the CPU and peripherals but keeps RAM. */
     public reset(): void {
-        this.cycles = 0;
+        this.diskCycles = 0;
+        this.tapeSystem.reset();
+        if (this.diskSystem) this.diskSystem.reset();
+        this.parallelPort.value = 0;
         this.cpu.reset(0xE000);
     }
 
-    private step(): number {
+    /**
+     * Run the CPU for (at least) the given number of cycles.
+     * Returns the number of cycles actually run.
+     */
+    public runCycles(cycles: number): number {
+        const cpu = this.cpu;
+        const audio = this._audio;
         let c = 0;
-        for (let i = 0; i < 3000; ++i) {
-            let q = this.cpu.executeInstruction();
-            this.cycles += q;
+        while (c < cycles) {
+            const q = cpu.executeInstruction();
             c += q;
-            if (this.cycles > CYCLES_PER_DISK_TICK) {
-                this.cycles -= CYCLES_PER_DISK_TICK;
+            this.diskCycles += q;
+            if (this.diskCycles >= CYCLES_PER_DISK_TICK) {
+                this.diskCycles -= CYCLES_PER_DISK_TICK;
                 this.diskSystem.tick();
             }
-            //this.cpu.interrupt(false, 0);
+            if (audio !== null) this.sampleAudio(q);
         }
         return c;
     }
 
+    private sampleAudio(cycles: number): void {
+        this._audioPhase += cycles * this._audio.sampleRate;
+        while (this._audioPhase >= CPU_CYCLES_PER_SECOND) {
+            this._audioPhase -= CPU_CYCLES_PER_SECOND;
+            this._audioBuffer[this._audioIndex++] = (this.parallelPort.value >> 2) / 32 - 1;
+            if (this._audioIndex === this._audioBuffer.length) {
+                this.flushAudio();
+            }
+        }
+    }
+
+    private flushAudio(): void {
+        if (this._audio !== null && this._audioIndex > 0) {
+            this._audio.write(this._audioBuffer.slice(0, this._audioIndex));
+        }
+        this._audioIndex = 0;
+    }
+
+    private now(): number {
+        return typeof performance !== 'undefined' ? performance.now() : Date.now();
+    }
+
+    private slice(): void {
+        const now = this.now();
+        const elapsed = Math.min(now - this._lastTime, MAX_CATCH_UP_MS);
+        this._lastTime = now;
+        if (this._govern) {
+            this._cycleBudget += elapsed * this._speed * CPU_CYCLES_PER_SECOND / 1000;
+            if (this._cycleBudget > 0) {
+                this._cycleBudget -= this.runCycles(this._cycleBudget);
+            }
+        }
+        else {
+            do {
+                this.runCycles(20000);
+            } while (this.now() - now < UNGOVERNED_SLICE_MS);
+        }
+        this.flushAudio();
+    }
+
     public stop(): void {
       this._running = false;
+      if (this._timer !== null) {
+        clearInterval(this._timer);
+        this._timer = null;
+      }
     }
 
     public run(): void {
-        if(this._running) return;
+        if (this._running) return;
         this._running = true;
-        let t = 0;
-        let g = 100;
-        let c = 0;
-        let d = 10;
-        let interval = setInterval(() => {
-            c += this.step();
-        }, d);
         this.ready.then(() => {
-            setInterval(() => {
-                if (!this._running) {
-                  clearInterval(interval);
-                }
-                else if (this._govern) {
-                  t += g * 2000 - c;
-                  c = 0;
-                  if (t > 100000 && d > 0) {
-                      d -= 1;
-                      t = 0;
-                      clearInterval(interval);
-                      interval = setInterval(() => {
-                          c += this.step();
-                      }, d);
-                  }
-                  else if (t < -100000) {
-                      d += 1;
-                      t = 0;
-                      clearInterval(interval);
-                      interval = setInterval(() => {
-                          c += this.step();
-                      }, d);
-                  }
-                }
-                else {
-                  t = 0; c = 0;
-                  if (d > 0) {
-                      d = 0;
-                      clearInterval(interval);
-                      interval = setInterval(() => {
-                          c += this.step();
-                      }, d);
-                  }
-                }
-            }, g);
+            if (!this._running || this._timer !== null) return;
+            this._lastTime = this.now();
+            this._cycleBudget = 0;
+            this._timer = setInterval(() => this.slice(), TIMER_INTERVAL_MS);
         });
     }
 }

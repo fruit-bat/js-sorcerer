@@ -1,7 +1,7 @@
 'use strict';
 
-import Memory from './ExidyMemory';
-import MemoryType from './ExidyMemoryType';
+import Memory from './ExidyMemory.js';
+import MemoryType from './ExidyMemoryType.js';
 
 export default class MemoryTyped {
     private _memoryType: MemoryType;

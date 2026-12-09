@@ -1,0 +1,75 @@
+import ExidyFile from './ExidyFile.js';
+import Keyboard from './ExidyKeyboard.js';
+import ExidyDiskSystem from './ExidyDiskSystem.js';
+import TapeSystem from './ExidyTapeSystem.js';
+import Centronics from './ExidyCentronics.js';
+import MemoryRegion from './ExidyMemoryRegion.js';
+import ExidyAudioOutput from './ExidyAudioOutput.js';
+export declare const CPU_CYCLES_PER_SECOND = 4000000;
+export default class ExidySorcerer {
+    private cpu;
+    private memorySystem;
+    private io;
+    private ready;
+    private filesystem;
+    private diskSystem;
+    private diskCycles;
+    private tapeSystem;
+    private centronicsSystem;
+    private parallelPort;
+    private _keyboard;
+    private _govern;
+    private _speed;
+    private _running;
+    private _timer;
+    private _lastTime;
+    private _cycleBudget;
+    private _audio;
+    private _audioBuffer;
+    private _audioIndex;
+    private _audioPhase;
+    private readRom;
+    private readMonitorRom;
+    constructor(filesystem: ExidyFile);
+    /** Resolves once the ROMs have loaded and the machine has been reset. */
+    whenReady(): Promise<void>;
+    get keyboard(): Keyboard;
+    get screenCanvas(): HTMLCanvasElement;
+    ejectRom(): void;
+    loadRomFromArray(data: Uint8Array): void;
+    loadSnpFromArray(data: Uint8Array): void;
+    /** Snapshot the CPU and all 64K of memory in .snp format. */
+    saveSnpToArray(): Uint8Array;
+    obtainDiskSystem(): Promise<ExidyDiskSystem>;
+    load(snap: string): void;
+    loadRomPack(rom: string): void;
+    loadDisk(unit: number, file: string): void;
+    obtainTapeSystem(): Promise<TapeSystem>;
+    loadTape(unit: number, file: string): void;
+    set centronics(device: Centronics);
+    /** When true (the default) the CPU runs at the speed of a real Sorcerer. */
+    set govern(govern: boolean);
+    get govern(): boolean;
+    /** Speed multiplier used when governed (1 = 4MHz, 2 = 8MHz, ...). */
+    set speed(speed: number);
+    get speed(): number;
+    /** Where to send sound (generated from the parallel port); null for silence. */
+    set audioOutput(audio: ExidyAudioOutput);
+    get audioOutput(): ExidyAudioOutput;
+    get running(): boolean;
+    getMem(start: number, length: number): Uint8Array;
+    getMemRegions(): Array<MemoryRegion>;
+    /** Equivalent to pressing the reset keys: resets the CPU and peripherals but keeps RAM. */
+    reset(): void;
+    /**
+     * Run the CPU for (at least) the given number of cycles.
+     * Returns the number of cycles actually run.
+     */
+    runCycles(cycles: number): number;
+    private sampleAudio;
+    private flushAudio;
+    private now;
+    private slice;
+    stop(): void;
+    run(): void;
+}

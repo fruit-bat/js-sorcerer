@@ -1,8 +1,8 @@
 'use strict';
 
-import ExidyMemoryType from './ExidyMemoryType';
-import ExidyMemoryTypes from './ExidyMemoryTypes';
-import Bytes from './ExidyBytes';
+import ExidyMemoryType from './ExidyMemoryType.js';
+import ExidyMemoryTypes from './ExidyMemoryTypes.js';
+import Bytes from './ExidyBytes.js';
 
 export default class ExidyMemoryRegion {
 

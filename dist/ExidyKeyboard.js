@@ -1,5 +1,5 @@
 'use strict';
-import ExidyKey from './ExidyKey';
+import ExidyKey from './ExidyKey.js';
 export default class Keyboard {
     constructor() {
         this.activeScanLine = 0;
@@ -87,10 +87,15 @@ export default class Keyboard {
             new ExidyKey('LINE FEED', 11, 2),
             new ExidyKey('NUM_=', 15, 3)
         ];
-        this._keymap = keyArray.reduce((m, k) => {
-            m[k.id] = k;
-            return m;
-        }, new Map());
+        this._keymap = {};
+        keyArray.forEach(k => { this._keymap[k.id] = k; });
+    }
+    /** The ids of all keys on the keyboard. */
+    get keyIds() {
+        return Object.keys(this._keymap);
+    }
+    hasKey(keyId) {
+        return Object.prototype.hasOwnProperty.call(this._keymap, keyId);
     }
     readByte(address) {
         return this.line[this.activeScanLine];
@@ -108,6 +113,8 @@ export default class Keyboard {
         return ((~(this.line[row])) & (1 << key)) !== 0x00;
     }
     pressKey(keyId) {
+        if (!this.hasKey(keyId))
+            return;
         const key = this._keymap[keyId];
         if (!this.isPressed(key.row, key.col)) {
             this.press(key.row, key.col);
@@ -116,6 +123,8 @@ export default class Keyboard {
         }
     }
     releaseKey(keyId) {
+        if (!this.hasKey(keyId))
+            return;
         const key = this._keymap[keyId];
         if (this.isPressed(key.row, key.col)) {
             this.release(key.row, key.col);
@@ -123,4 +132,15 @@ export default class Keyboard {
                 this.listener(key.id, false);
         }
     }
+    isKeyPressed(keyId) {
+        if (!this.hasKey(keyId))
+            return false;
+        const key = this._keymap[keyId];
+        return this.isPressed(key.row, key.col);
+    }
+    /** Release every key, e.g. when the emulator loses keyboard focus. */
+    releaseAll() {
+        this.keyIds.forEach(keyId => this.releaseKey(keyId));
+    }
 }
+//# sourceMappingURL=ExidyKeyboard.js.map

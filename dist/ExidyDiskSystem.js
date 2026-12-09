@@ -1,51 +1,42 @@
 'use strict';
-import ExidyDiskDrive from './ExidyDiskDrive';
-const MEM_DISK_REG_START = 0xBE00;
-const MEM_DISK_REG_LEN = 128;
+import ExidyDiskDrive from './ExidyDiskDrive.js';
+export const MEM_DISK_REG_START = 0xBE00;
+export const MEM_DISK_REG_LEN = 0x10;
+const NO_DRIVE = 0x40;
+/**
+ * The memory mapped Exidy disk controller (registers at 0xBE00 - 0xBE02).
+ */
 export default class ExidyDiskSystem {
     constructor(memorySystem) {
         this._drives = new Array(4);
         this._activeDrive = null;
-        this._activeDriveNumber = 0x40;
+        this._activeDriveNumber = NO_DRIVE;
         for (let i = 0; i < this._drives.length; ++i) {
             this._drives[i] = new ExidyDiskDrive(i);
         }
-        memorySystem.loadDiskSystem(this);
+        if (memorySystem) {
+            memorySystem.loadDiskSystem(this);
+        }
     }
     getDiskDrive(drive) {
         return this._drives[drive];
     }
     insertDisk(disk, drive) {
-        this._drives[drive].disk = disk;
+        this._drives[drive].insert(disk);
     }
     dataReady() {
-        return this._activeDrive === null ? false : this._activeDrive.dataReady();
+        return this._activeDrive !== null && this._activeDrive.dataReady();
     }
     home() {
-        return this._activeDrive !== null ? this._activeDrive.home() : false;
+        return this._activeDrive !== null && this._activeDrive.home();
     }
-    stepForward() {
-        if (this._activeDrive !== null) {
-            this._activeDrive.stepForward();
-        }
-    }
-    stepBackward() {
-        if (this._activeDrive != null) {
-            this._activeDrive.stepBackward();
-        }
-    }
-    readyWrite() {
-        if (this._activeDrive != null) {
-            this._activeDrive.readyWrite();
-        }
+    active() {
+        return this._activeDrive !== null;
     }
     activate(drive) {
         this._activeDriveNumber = drive;
         this._activeDrive = this._drives[drive];
         this._activeDrive.activate();
-    }
-    active() {
-        return this._activeDrive !== null;
     }
     writeReg0(b) {
         switch (b) {
@@ -63,44 +54,21 @@ export default class ExidyDiskSystem {
                 this.activate(3);
                 break;
             case 0x60:
-                this.stepBackward();
+                if (this._activeDrive)
+                    this._activeDrive.stepBackward();
                 break;
             case 0x61:
-                this.stepForward();
+                if (this._activeDrive)
+                    this._activeDrive.stepForward();
                 break;
             case 0x80:
-                this.readyWrite();
-                break;
-        }
-    }
-    writeReg1(b) {
-        switch (b) {
-            case 0xA0: break;
-            case 0x20:
-                this.activate(0);
-                break;
-            case 0x21:
-                this.activate(1);
-                break;
-            case 0x22:
-                this.activate(2);
-                break;
-            case 0x23:
-                this.activate(3);
-                break;
-            case 0x60:
-                this.stepBackward();
-                break;
-            case 0x61:
-                this.stepForward();
-                break;
-            case 0x80:
-                this.readyWrite();
+                if (this._activeDrive)
+                    this._activeDrive.readyWrite();
                 break;
         }
     }
     writeReg2(b) {
-        if (this._activeDrive != null) {
+        if (this._activeDrive !== null) {
             this._activeDrive.writeReg2(b);
         }
     }
@@ -118,7 +86,7 @@ export default class ExidyDiskSystem {
         return r;
     }
     readReg2() {
-        return this._activeDrive === null ? 0 : this._activeDrive.readReg2();
+        return this._activeDrive !== null ? this._activeDrive.readReg2() : 0;
     }
     writeByte(address, b) {
         switch (address - MEM_DISK_REG_START) {
@@ -126,7 +94,7 @@ export default class ExidyDiskSystem {
                 this.writeReg0(b);
                 break;
             case 1:
-                this.writeReg1(b);
+                this.writeReg0(b);
                 break;
             case 2:
                 this.writeReg2(b);
@@ -145,11 +113,17 @@ export default class ExidyDiskSystem {
         for (let i = 0; i < this._drives.length; ++i) {
             this._drives[i].tick();
         }
-        if (this._activeDrive !== null) {
-            if (this._activeDrive.active() === false) {
-                this._activeDrive = null;
-                this._activeDriveNumber = 0x40;
-            }
+        if (this._activeDrive !== null && !this._activeDrive.active()) {
+            this._activeDrive = null;
+            this._activeDriveNumber = NO_DRIVE;
         }
     }
+    reset() {
+        for (let i = 0; i < this._drives.length; ++i) {
+            this._drives[i].reset();
+        }
+        this._activeDrive = null;
+        this._activeDriveNumber = NO_DRIVE;
+    }
 }
+//# sourceMappingURL=ExidyDiskSystem.js.map

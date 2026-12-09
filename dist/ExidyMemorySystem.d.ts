@@ -1,0 +1,36 @@
+import Memory from './ExidyMemory.js';
+import MemoryRegion from './ExidyMemoryRegion.js';
+import DiskSystem from './ExidyDiskSystem.js';
+export default class MemorySystem {
+    private _memory;
+    private _ram;
+    private _rom;
+    private multiplexor;
+    private exidyCharacters;
+    private exidyScreen;
+    private _handlerMap;
+    constructor();
+    loadDefaults(): void;
+    loadRegion(region: MemoryRegion): void;
+    loadRegions(regions: Array<MemoryRegion>): void;
+    get screenCanvas(): HTMLCanvasElement;
+    private loadRom;
+    loadMonitorRom(data: Uint8Array): void;
+    loadDiskSystemRom(data: Uint8Array): void;
+    loadDiskSystem(diskSystem: DiskSystem): void;
+    loadAsciiCharacterRom(data: Uint8Array): void;
+    loadRomPack8K(data: Uint8Array): void;
+    ejectRomPack8K(): void;
+    private getSnp2RegionsSize;
+    private saveSnp2Regions;
+    private loadSnp2Regions;
+    private getSnp2Size;
+    private saveSnp2;
+    loadSnp2(data: Uint8Array, address: number): void;
+    load(data: Uint8Array, address: number, start?: number): void;
+    get memory(): Memory;
+    updateCharacters(): void;
+    updateScreen(): void;
+    getMem(start: any, length: any): Uint8Array;
+    getRegions(): Array<MemoryRegion>;
+}

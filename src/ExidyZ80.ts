@@ -43,9 +43,6 @@ function Z80(coreParameter)
                 (typeof core.io_read !== "function")  || (typeof core.io_write !== "function"))
       throw("Z80: Core object is missing required functions.");
 
-   if (this === window)
-      throw("Z80: This function is a constructor; call it using operator new.");
-
 
    // All right, let's initialize the registers.
    // First, the standard 8080 registers.
@@ -3384,10 +3381,10 @@ let cycle_counts_dd = [
    };
 }
 
-import Memory from './ExidyMemory';
-import Input from './ExidyInput';
-import Output from './ExidyOutput';
-import Bytes from './ExidyBytes';
+import Memory from './ExidyMemory.js';
+import Input from './ExidyInput.js';
+import Output from './ExidyOutput.js';
+import Bytes from './ExidyBytes.js';
 
 export class ExidyZ80 {
 
@@ -3406,8 +3403,8 @@ export class ExidyZ80 {
         });
     }
 
-    public reset(address): void {
-        this.cpu.reset(address);
+    public reset(address?: number): void {
+        this.cpu.reset();
         if (address) {
           const state = this.cpu.getState();
           state.pc = address;
@@ -3419,8 +3416,16 @@ export class ExidyZ80 {
         return this.cpu.run_instruction();
     }
 
-    public interrupt(non_maskable, value) {
+    public interrupt(non_maskable: boolean, value: number): void {
         this.cpu.interrupt(non_maskable, value);
+    }
+
+    public getState(): any {
+        return this.cpu.getState();
+    }
+
+    public setState(state: any): void {
+        this.cpu.setState(state);
     }
 
     public decodeFlags(flags: number): any {
@@ -3436,50 +3441,50 @@ export class ExidyZ80 {
         };
     }
 
+    public encodeFlags(flags: any): number {
+        return (flags.S << 7) | (flags.Z << 6) | (flags.Y << 5) | (flags.H << 4) |
+            (flags.X << 3) | (flags.P << 2) | (flags.N << 1) | flags.C;
+    }
+
+    /** Save the CPU registers as the 28 byte header of a .snp snapshot (see load). */
+    public save(): Uint8Array {
+        const s = this.cpu.getState();
+        const data = new Uint8Array(28);
+        data[0] = s.i;
+        data[1] = s.l_prime;
+        data[2] = s.h_prime;
+        data[3] = s.e_prime;
+        data[4] = s.d_prime;
+        data[5] = s.c_prime;
+        data[6] = s.b_prime;
+        data[7] = this.encodeFlags(s.flags_prime);
+        data[8] = s.a_prime;
+        data[9] = s.l;
+        data[10] = s.h;
+        data[11] = s.e;
+        data[12] = s.d;
+        data[13] = s.c;
+        data[14] = s.b;
+        Bytes.set2lm(data, 15, s.iy);
+        Bytes.set2lm(data, 17, s.ix);
+        data[19] = (s.iff2 ? 0x04 : 0) | (s.iff1 ? 0x02 : 0);
+        data[20] = s.r;
+        data[21] = this.encodeFlags(s.flags);
+        data[22] = s.a;
+        Bytes.set2lm(data, 23, s.sp);
+        data[25] = s.imode;
+        Bytes.set2lm(data, 26, s.pc);
+        return data;
+    }
+
+    /**
+     * Load the CPU registers from the 28 byte header of a .snp snapshot.
+     *
+     *  0 I, 1-2 HL', 3-4 DE', 5-6 BC', 7 F', 8 A', 9-10 HL, 11-12 DE,
+     *  13-14 BC, 15-16 IY, 17-18 IX, 19 IFF, 20 R, 21 F, 22 A, 23-24 SP,
+     *  25 IM, 26-27 PC
+     */
     public load(data: Uint8Array): void {
-
-        this.cpu.setState({
-            i : data[0],
-            l_prime : data[1],
-            h_prime : data[2],
-            e_prime : data[3],
-            d_prime : data[4],
-            c_prime : data[5],
-            b_prime : data[6],
-            f_prime : data[7],
-            a_prime : data[8],
-            l       : data[9],
-            h       : data[10],
-            e       : data[11],
-            d       : data[12],
-            c       : data[13],
-            b       : data[14],
-            iy      : Bytes.get2lm(data, 15),
-            ix      : Bytes.get2lm(data, 17),
-            iff2    : (data[19] & 0x04) !== 0 ? 1 : 0,
-            iff1    : (data[19] & 0x02) !== 0 ? 1 : 0,
-            r       : data[20],
-            f       : data[21],
-            a       : data[22],
-            sp      : Bytes.get2lm(data, 23),
-            imode   : data[25],
-            pc      : Bytes.get2lm(data, 26),
-            flags   : this.decodeFlags(data[20]),
-            // TODO not currently stored
-            flags_prime   : this.decodeFlags(0x00),
-            halted        : false,
-            do_delayed_di : false,
-            do_delayed_ei : false,
-            cycle_counter : 0
-        });
-    }
-
-    public static getSnp2Size(): number {
-       return 34;
-    }
-
-    public loadSnp2(data: Uint8Array): void {
-
         this.cpu.setState({
             i             : data[0],
             l_prime       : data[1],
@@ -3488,7 +3493,6 @@ export class ExidyZ80 {
             d_prime       : data[4],
             c_prime       : data[5],
             b_prime       : data[6],
-            f_prime       : data[7],
             a_prime       : data[8],
             l             : data[9],
             h             : data[10],
@@ -3501,18 +3505,16 @@ export class ExidyZ80 {
             iff2          : (data[19] & 0x04) !== 0 ? 1 : 0,
             iff1          : (data[19] & 0x02) !== 0 ? 1 : 0,
             r             : data[20],
-            f             : data[21],
             a             : data[22],
             sp            : Bytes.get2lm(data, 23),
             imode         : data[25],
             pc            : Bytes.get2lm(data, 26),
-            flags         : this.decodeFlags(data[28]),
-            flags_prime   : this.decodeFlags(data[29]),
-            halted        : (data[19] & 0x01) !== 0,
-            do_delayed_di : (data[19] & 0x08) !== 0,
-            do_delayed_ei : (data[19] & 0x10) !== 0,
-            cycle_counter : Bytes.get4lm(data, 30)
+            flags         : this.decodeFlags(data[21]),
+            flags_prime   : this.decodeFlags(data[7]),
+            halted        : false,
+            do_delayed_di : false,
+            do_delayed_ei : false,
+            cycle_counter : 0
         });
     }
-
 }

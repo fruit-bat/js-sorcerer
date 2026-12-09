@@ -1,14 +1,14 @@
 'use strict';
 
-import Input from './ExidyInput';
-import Output from './ExidyOutput';
-import ExidyKey from './ExidyKey';
+import Input from './ExidyInput.js';
+import Output from './ExidyOutput.js';
+import ExidyKey from './ExidyKey.js';
 
 export default class Keyboard implements Input, Output {
 
     private activeScanLine = 0;
     private line = new Array<number>(16);
-    private _keymap: Map<string, ExidyKey>;
+    private _keymap: { [id: string]: ExidyKey };
 
     public listener: (keyId: string, pressed: boolean) => void = null;
 
@@ -97,10 +97,17 @@ export default class Keyboard implements Input, Output {
             new ExidyKey('NUM_=', 15, 3)
         ];
 
-        this._keymap = keyArray.reduce((m, k) => {
-            m[k.id] = k;
-            return m;
-        }, new Map<string, ExidyKey>());
+        this._keymap = {};
+        keyArray.forEach(k => { this._keymap[k.id] = k; });
+    }
+
+    /** The ids of all keys on the keyboard. */
+    public get keyIds(): string[] {
+        return Object.keys(this._keymap);
+    }
+
+    public hasKey(keyId: string): boolean {
+        return Object.prototype.hasOwnProperty.call(this._keymap, keyId);
     }
 
     readByte(address: number): number {
@@ -124,6 +131,7 @@ export default class Keyboard implements Input, Output {
     }
 
     public pressKey(keyId: string): void {
+        if (!this.hasKey(keyId)) return;
         const key = this._keymap[keyId];
         if (!this.isPressed(key.row, key.col)) {
             this.press(key.row, key.col);
@@ -132,10 +140,22 @@ export default class Keyboard implements Input, Output {
     }
 
     public releaseKey(keyId: string): void {
+        if (!this.hasKey(keyId)) return;
         const key = this._keymap[keyId];
         if (this.isPressed(key.row, key.col)) {
             this.release(key.row, key.col);
             if (this.listener) this.listener(key.id, false);
         }
+    }
+
+    public isKeyPressed(keyId: string): boolean {
+        if (!this.hasKey(keyId)) return false;
+        const key = this._keymap[keyId];
+        return this.isPressed(key.row, key.col);
+    }
+
+    /** Release every key, e.g. when the emulator loses keyboard focus. */
+    public releaseAll(): void {
+        this.keyIds.forEach(keyId => this.releaseKey(keyId));
     }
 }

@@ -1,94 +1,76 @@
-"use strict"
+'use strict';
 
-import Centronics from './ExidyCentronics'
+import Centronics from './ExidyCentronics.js';
 
+/**
+ * A simple line printer that renders onto continuous-feed "paper" in a DOM element.
+ */
 export default class ElementPrinter implements Centronics {
 
-	private _element : HTMLElement;
-	private _rowElement : HTMLElement;
-  private _oddEven : Boolean = false;
-  private _autoScroll : Boolean = true;
-  private _plain : string = '';
+    private _element: HTMLElement;
+    private _rowElement: HTMLElement;
+    private _oddEven = false;
+    private _autoScroll = true;
+    private _plain = '';
 
-	private _encodeHTMLmap : any = {
-		"&" : "&amp;",
-		"'" : "&#39;",
-		'"' : "&quot;",
-		"<" : "&lt;",
-		">" : "&gt;"
-	};
+    constructor(element: HTMLElement) {
+        this._element = element;
+        this.clear();
+    }
 
-  private _htmlUnescape(str : String) : String {
-    return str
-        .replace(/&quot;/g, '"')
-        .replace(/&#39;/g, "'")
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/&amp;/g, '&');
-  }
+    readByte(): number {
+        return 0x7f;
+    }
 
-	constructor(element : HTMLElement) {
-    this._element = element;
-		this.clear();
-	}
+    private createHole(): HTMLElement {
+        const hole = document.createElement('div');
+        hole.className = 'hole';
+        return hole;
+    }
 
-	readByte() : number {
-		return 0x7f;
-	}
+    private addRow(): void {
+        const row = document.createElement('div');
+        row.classList.add('row');
+        row.classList.add(this._oddEven ? 'odd' : 'even');
+        this._rowElement = document.createElement('pre');
+        row.appendChild(this.createHole());
+        row.appendChild(this._rowElement);
+        row.appendChild(this.createHole());
+        this._element.appendChild(row);
+        this._oddEven = !this._oddEven;
+    }
 
-  private createHole() : HTMLElement {
-    const hole = document.createElement('div');
-    hole.className = 'hole';
-    return hole;
-  }
+    public clear(): void {
+        this._element.textContent = '';
+        this._plain = '';
+        for (let i = 0; i < 20; ++i) this.addRow();
+    }
 
-  private addRow() {
-    const holeRowHole = document.createElement('div');
-    holeRowHole.classList.add('row');
-    this._rowElement = document.createElement('pre');
-    holeRowHole.classList.add(this._oddEven ? 'odd' : 'even');
-    holeRowHole.appendChild(this.createHole());
-    holeRowHole.appendChild(this._rowElement);
-    holeRowHole.appendChild(this.createHole());
-    this._element.appendChild(holeRowHole);
-    this._oddEven = !this._oddEven;
-  }
+    public setAutoScroll(autoScroll: boolean): void {
+        this._autoScroll = autoScroll;
+    }
 
-  public clear() {
-		this._element.innerHTML = '';
-    this._plain = '';
-    for(let i=0; i < 20; ++i) this.addRow();
-  }
-
-  public setAutoScroll(autoScroll : Boolean) {
-    this._autoScroll = autoScroll;
-  }
-
-	private escape(char: string) : void {
-		let r = this._encodeHTMLmap.char;
-		return r ? r : char;
-	}
-
-	writeByte(data : number) : void {
-		let clock = (data & 0x80) != 0;
-		if(!clock) {
-			let char = data & 0x7f;
-      const c = String.fromCharCode(char);
-      this._plain += c;
-			if(char === 0x0a) return;
-      if(char === 0x0d) {
-        this.addRow();
-        if(this._autoScroll) {
-          this._element.scrollTop = this._element.scrollHeight;
+    writeByte(data: number): void {
+        const clock = (data & 0x80) !== 0;
+        if (!clock) {
+            const char = data & 0x7f;
+            const c = String.fromCharCode(char);
+            this._plain += c;
+            if (char === 0x0a) return;
+            if (char === 0x0d) {
+                this.addRow();
+                if (this._autoScroll) {
+                    this._element.scrollTop = this._element.scrollHeight;
+                }
+            }
+            else {
+                // textContent, not innerHTML: printed characters must never be parsed as markup
+                this._rowElement.textContent += c;
+            }
         }
-      }
-      else {
-        this._rowElement.innerHTML += this.escape(c);
-      }
-		}
-	}
+    }
 
-  getText() : string {
-    return this._plain;
-  }
+    getText(): string {
+        return this._plain;
+    }
 }

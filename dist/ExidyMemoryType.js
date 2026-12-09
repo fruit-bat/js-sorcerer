@@ -19,3 +19,4 @@ export default class ExidyMemoryRegionType {
         return this._length;
     }
 }
+//# sourceMappingURL=ExidyMemoryType.js.map

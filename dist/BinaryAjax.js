@@ -1,14 +1,12 @@
 'use strict';
 export default class BinaryAjax {
     static read(url) {
-        return new Promise((resolve, reject) => {
-            let xmlHTTP = new XMLHttpRequest();
-            xmlHTTP.open('GET', url, true);
-            xmlHTTP.responseType = 'arraybuffer';
-            xmlHTTP.onload = function (e) {
-                resolve(new Uint8Array(xmlHTTP.response));
-            };
-            xmlHTTP.send();
-        });
+        return fetch(url).then(response => {
+            if (!response.ok) {
+                throw new Error(`Failed to read ${url}: HTTP ${response.status} ${response.statusText}`);
+            }
+            return response.arrayBuffer();
+        }).then(buffer => new Uint8Array(buffer));
     }
 }
+//# sourceMappingURL=BinaryAjax.js.map

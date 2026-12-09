@@ -1,47 +1,49 @@
 {
   "name": "js-sorcerer",
-  "version": "0.0.1",
-  "description": "An Exidy Sorcerer emulator written in JavaScript",
+  "version": "0.1.0",
+  "description": "An Exidy Sorcerer emulator written in TypeScript",
+  "type": "module",
   "main": "dist/index.js",
-  "directories": {
-    "test": "tests"
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
   },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
   "scripts": {
-    "test": "mocha",
-    "serve": "gulp serve",
-    "build": "gulp build"
+    "build": "npm run build:dist && npm run build:docs",
+    "build:dist": "node scripts/clean.mjs dist && tsc -p tsconfig.json",
+    "build:docs": "node scripts/build-docs.mjs",
+    "serve": "node scripts/build-docs.mjs --serve",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build:dist && node --test test/*.test.mjs",
+    "test:zex": "npm run build:dist && node test/zex.mjs"
   },
   "repository": {
     "type": "git",
-    "url": ""
+    "url": "git+https://github.com/fruit-bat/js-sorcerer.git"
   },
   "keywords": [
     "Z80",
     "Emulator",
     "Javascript",
     "Typescript",
-    "Interpreter",
     "Exidy",
     "Sorcerer"
   ],
   "author": "Phil Scull",
   "license": "GPL-3.0",
-  "bugs": {
-    "url": ""
+  "homepage": "https://fruit-bat.github.io/js-sorcerer/",
+  "engines": {
+    "node": ">=20.19"
   },
-  "homepage": "",
   "devDependencies": {
-    "babel-preset-es2015": "^6.24.1",
-    "babelify": "^7.3.0",
-    "browser-sync": "^2.26.7",
-    "browserify": "^16.2.3",
-    "gulp": "^4.0.0",
-    "gulp-livereload": "^4.0.1",
-    "gulp-serve": "*",
-    "gulp-typescript": "^5.0.1",
-    "tsify": "*",
-    "typescript": "2.7.1",
-    "vinyl-source-stream": "^1.1.0"
-  },
-  "dependencies": {}
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
 }

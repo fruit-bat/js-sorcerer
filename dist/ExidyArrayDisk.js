@@ -1,5 +1,5 @@
 'use strict';
-import { SECTORS_PER_TRACK, BYTES_PER_SECTOR } from './ExidyDiskConsts';
+import { SECTORS_PER_TRACK, BYTES_PER_SECTOR } from './ExidyDiskConsts.js';
 export default class ExidyArrayDisk {
     constructor(data) {
         this._data = data;
@@ -14,3 +14,4 @@ export default class ExidyArrayDisk {
         this._data[this.toIndex(track, sector, offset)] = data;
     }
 }
+//# sourceMappingURL=ExidyArrayDisk.js.map

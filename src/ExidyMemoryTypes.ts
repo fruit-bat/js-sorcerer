@@ -1,6 +1,6 @@
 'use strict';
 
-import MemoryType from './ExidyMemoryType';
+import MemoryType from './ExidyMemoryType.js';
 
 export default class ExidyMemoryTypes {
 
@@ -24,11 +24,11 @@ export default class ExidyMemoryTypes {
 
     public static None = new MemoryType(0, 'None', 0x0000, 0xFFFF);
 
-    private static _map: Map<number, MemoryType> = null;
+    private static _map: { [code: number]: MemoryType } = null;
 
-    private static getMap(): Map<number, MemoryType> {
+    private static getMap(): { [code: number]: MemoryType } {
         if (ExidyMemoryTypes._map === null) {
-            ExidyMemoryTypes._map = new Map<number, MemoryType>();
+            ExidyMemoryTypes._map = {};
             ExidyMemoryTypes._map[ExidyMemoryTypes.None.code] = ExidyMemoryTypes.None;
             ExidyMemoryTypes._map[ExidyMemoryTypes.Ram.code] = ExidyMemoryTypes.Ram;
             ExidyMemoryTypes._map[ExidyMemoryTypes.DiskSystemRom.code] = ExidyMemoryTypes.DiskSystemRom;
@@ -44,7 +44,10 @@ export default class ExidyMemoryTypes {
     }
 
     public static getType(code: number): MemoryType {
-        // TODO check the code exists in the map
-        return ExidyMemoryTypes.getMap()[code];
+        const type = ExidyMemoryTypes.getMap()[code];
+        if (type === undefined) {
+            throw new Error('Unknown memory type code ' + code);
+        }
+        return type;
     }
 }

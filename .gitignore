@@ -1,5 +1,6 @@
-node_modules/**
+node_modules/
 */tapes/**
 */disks/**
 */rom-packs/**
 */snaps/**
+test/zex/

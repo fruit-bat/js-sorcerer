@@ -1,6 +1,6 @@
 'use strict';
 
-import Memory from './ExidyMemory';
+import Memory from './ExidyMemory.js';
 
 export default class Rom implements Memory {
 

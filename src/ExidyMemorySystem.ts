@@ -1,17 +1,17 @@
 'use strict';
 
-import Memory from './ExidyMemory';
-import MemoryTyped from './ExidyMemoryTyped';
-import MemoryType from './ExidyMemoryType';
-import MemoryTypes from './ExidyMemoryTypes';
-import MemoryRegion from './ExidyMemoryRegion';
-import NoMemory from './ExidyMemoryNone';
-import {MEMORY_SIZE_IN_BYTES} from './ExidyMemory';
-import Ram from './ExidyMemoryRam';
-import Rom from './ExidyMemoryRom';
-import ExidyCharacters from './ExidyCharacters';
-import ExidyScreen from './ExidyScreen';
-import DiskSystem from './ExidyDiskSystem';
+import Memory from './ExidyMemory.js';
+import MemoryTyped from './ExidyMemoryTyped.js';
+import MemoryType from './ExidyMemoryType.js';
+import MemoryTypes from './ExidyMemoryTypes.js';
+import MemoryRegion from './ExidyMemoryRegion.js';
+import NoMemory from './ExidyMemoryNone.js';
+import {MEMORY_SIZE_IN_BYTES} from './ExidyMemory.js';
+import Ram from './ExidyMemoryRam.js';
+import Rom from './ExidyMemoryRom.js';
+import ExidyCharacters from './ExidyCharacters.js';
+import ExidyScreen from './ExidyScreen.js';
+import DiskSystem, { MEM_DISK_REG_START, MEM_DISK_REG_LEN } from './ExidyDiskSystem.js';
 
 class Multiplexor implements Memory {
 
@@ -98,7 +98,7 @@ export default class MemorySystem {
     private exidyCharacters: ExidyCharacters;
     private exidyScreen: ExidyScreen;
 
-    private _handlerMap: Map<number, MemoryTyped> = new Map();
+    private _handlerMap: { [code: number]: MemoryTyped } = {};
 
     // TODO Pass in disk system handler
     public constructor() {
@@ -118,7 +118,6 @@ export default class MemorySystem {
         this._handlerMap[MemoryTypes.None.code] = new MemoryTyped(this._rom, MemoryTypes.None);
         this._handlerMap[MemoryTypes.Ram.code] = new MemoryTyped(this._ram, MemoryTypes.Ram);
         this._handlerMap[MemoryTypes.DiskSystemRom.code] = new MemoryTyped(this._rom, MemoryTypes.DiskSystemRom);
-        // TODO this._handlerMap[MemoryTypes.DiskSystemInterface.code] = new NoMemory();
         this._handlerMap[MemoryTypes.RomPack8K.code] = new MemoryTyped(this._rom, MemoryTypes.RomPack8K);
         this._handlerMap[MemoryTypes.MonitorRom.code] = new MemoryTyped(this._rom, MemoryTypes.MonitorRom);
         this._handlerMap[MemoryTypes.VideoScratchRam.code] = new MemoryTyped(this._ram, MemoryTypes.VideoScratchRam);
@@ -177,7 +176,21 @@ export default class MemorySystem {
     }
 
     public loadDiskSystem(diskSystem: DiskSystem): void {
-        this.multiplexor.setHandler(new MemoryTyped(diskSystem, MemoryTypes.DiskSystemInterface));
+        // Only the first few bytes of the block are disk controller registers;
+        // the rest of the block behaves as RAM.
+        const ram = this._ram;
+        const regEnd = MEM_DISK_REG_START + MEM_DISK_REG_LEN;
+        const memory: Memory = {
+            readByte: (address: number): number =>
+                address < regEnd ? diskSystem.readByte(address) : ram.readByte(address),
+            writeByte: (address: number, data: number): void => {
+                if (address < regEnd) diskSystem.writeByte(address, data);
+                else ram.writeByte(address, data);
+            }
+        };
+        const handler = new MemoryTyped(memory, MemoryTypes.DiskSystemInterface);
+        this._handlerMap[MemoryTypes.DiskSystemInterface.code] = handler;
+        this.multiplexor.setHandler(handler);
     }
 
     public loadAsciiCharacterRom(data: Uint8Array): void {

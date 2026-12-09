@@ -4,37 +4,23 @@ export default class DropZone {
         e.stopPropagation();
         e.preventDefault();
     }
-    handleDragOver(e) {
-        this.stopEvent(e);
-    }
-    handleDragEnter(e) {
-        this.stopEvent(e);
-    }
     handleFiles(files) {
         for (let i = 0; i < files.length; i++) {
-            let file = files[i];
-            let reader = new FileReader();
-            reader.onload = (e) => {
-                this.handler(reader.result);
-            };
-            reader.readAsArrayBuffer(file);
+            files[i].arrayBuffer().then(buffer => this.handler(buffer));
         }
     }
     handleDrop(e) {
         this.stopEvent(e);
-        const url = e.dataTransfer.getData('text/plain');
-        if (url) {
-            console.log('TODO drop url');
-        }
-        else {
+        if (e.dataTransfer && e.dataTransfer.files.length > 0) {
             this.handleFiles(e.dataTransfer.files);
         }
     }
     constructor(element, handler) {
         this.handler = handler;
         this.element = element;
-        this.element.addEventListener('dragenter', (e) => { this.handleDragEnter(e); }, false);
-        this.element.addEventListener('dragover', (e) => { this.handleDragOver(e); }, false);
+        this.element.addEventListener('dragenter', (e) => { this.stopEvent(e); }, false);
+        this.element.addEventListener('dragover', (e) => { this.stopEvent(e); }, false);
         this.element.addEventListener('drop', (e) => { this.handleDrop(e); }, false);
     }
 }
+//# sourceMappingURL=DropZone.js.map

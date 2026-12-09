@@ -3,7 +3,7 @@
 export default class TapeUnitMotorControl {
 
     private _motorOn = false;
-    private _baud: number = 300;
+    private _baud = 1200;
     private _motorMask: number;
 
     public listener: (running: boolean) => void = null;
@@ -13,18 +13,22 @@ export default class TapeUnitMotorControl {
     }
 
     writeByte(data: number): void {
-        let motorOn = (this._motorMask & data) !== 0;
+        const motorOn = (this._motorMask & data) !== 0;
 
         if (motorOn && !this._motorOn) {
-            // Tape motor on
             if (this.listener) this.listener(true);
-            this._baud = (data & 0x40) === 0 ? 300 : 1200;
         }
         else if (!motorOn && this._motorOn) {
-            // Tape motor off
             if (this.listener) this.listener(false);
         }
+        this._baud = (data & 0x40) === 0 ? 300 : 1200;
         this._motorOn = motorOn;
+    }
+
+    reset(): void {
+        if (this._motorOn && this.listener) this.listener(false);
+        this._motorOn = false;
+        this._baud = 1200;
     }
 
     get motorOn(): boolean {

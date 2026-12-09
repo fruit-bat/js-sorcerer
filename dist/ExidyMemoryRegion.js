@@ -1,6 +1,6 @@
 'use strict';
-import ExidyMemoryTypes from './ExidyMemoryTypes';
-import Bytes from './ExidyBytes';
+import ExidyMemoryTypes from './ExidyMemoryTypes.js';
+import Bytes from './ExidyBytes.js';
 export default class ExidyMemoryRegion {
     constructor(memoryType, start, length) {
         this._memoryType = memoryType;
@@ -42,3 +42,4 @@ export default class ExidyMemoryRegion {
         return new ExidyMemoryRegion(memoryType, start, length);
     }
 }
+//# sourceMappingURL=ExidyMemoryRegion.js.map
