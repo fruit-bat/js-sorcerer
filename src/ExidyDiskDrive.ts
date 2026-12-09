@@ -25,6 +25,9 @@ export default class ExidyDiskDrive {
     private _unitNumber: number;
     private _writeMonostable: Monostable;
 
+    /** Number of bytes read from the disk so far; watch it to show read activity. */
+    public readCount = 0;
+
     public motorListener: (running: boolean) => void = null;
     public writeListener: (running: boolean) => void = null;
 
@@ -167,6 +170,7 @@ export default class ExidyDiskDrive {
     public readReg2(): number {
         this.keepActive();
         if (this._disk !== null && this.active() && this._sectorIndex < BYTES_PER_SECTOR) {
+            this.readCount++;
             return this._disk.read(this._seekTrack, this._seekSector, this._sectorIndex++) & 0xff;
         }
         return 0;

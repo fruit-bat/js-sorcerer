@@ -18,6 +18,8 @@ export default class ExidyDiskDrive {
     private _disk;
     private _unitNumber;
     private _writeMonostable;
+    /** Number of bytes read from the disk so far; watch it to show read activity. */
+    readCount: number;
     motorListener: (running: boolean) => void;
     writeListener: (running: boolean) => void;
     constructor(unitNumber: number);

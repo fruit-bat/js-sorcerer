@@ -105,8 +105,11 @@ test('boots CP/M from disk and lists a directory', {
     new ExidyArrayDisk(media('disks', 'bootable.dsk')),
     new ExidyArrayDisk(media('disks', 'utils.dsk')),
   ]);
+  const driveB = (await s.obtainDiskSystem()).getDiskDrive(1);
+  const reads = driveB.readCount;
   type(s, 'DIR B:\r');
   assert.ok(runUntil(s, /B: SYSGEN +COM/, 10000), screenText(s));
+  assert.ok(driveB.readCount > reads, 'reads are counted');
 });
 
 test('writes to disk', { skip: !haveMedia('disks', 'bootable.dsk') }, async () => {
