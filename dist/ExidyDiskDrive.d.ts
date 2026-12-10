@@ -1,4 +1,14 @@
 import ExidyDisk from './ExidyDisk.js';
+export interface ExidyDiskDriveState {
+    activeCount: number;
+    sectorNumber: number;
+    trackNumber: number;
+    newSector: boolean;
+    sectorIndex: number;
+    dataReady: boolean;
+    seekTrack: number;
+    seekSector: number;
+}
 /**
  * One Micropolis-style hard-sectored drive of the Exidy disk system.
  *
@@ -18,6 +28,7 @@ export default class ExidyDiskDrive {
     private _disk;
     private _unitNumber;
     private _writeMonostable;
+    private _motorOn;
     /** Number of bytes read from the disk so far; watch it to show read activity. */
     readCount: number;
     motorListener: (running: boolean) => void;
@@ -36,8 +47,14 @@ export default class ExidyDiskDrive {
     stepForward(): void;
     stepBackward(): void;
     active(): boolean;
+    /** True while the drive motor runs (and its activity light is on). */
+    get motorOn(): boolean;
+    private setMotor;
     activate(): void;
     private deactivate;
+    /** The drive's moving parts, for snapshots. The disk itself is not included. */
+    getState(): ExidyDiskDriveState;
+    setState(state: ExidyDiskDriveState): void;
     reset(): void;
     readyWrite(): void;
     private seekDisk;

@@ -7,7 +7,7 @@ import MemorySystem from './ExidyMemorySystem.js';
 import { IoSystem } from './ExidyIo.js';
 import Keyboard from './ExidyKeyboard.js';
 import ExidyArrayDisk from './ExidyArrayDisk.js';
-import ExidyDiskSystem from './ExidyDiskSystem.js';
+import ExidyDiskSystem, { ExidyDiskSystemState } from './ExidyDiskSystem.js';
 import ExidyDisk from './ExidyDisk.js';
 import TapeSystem from './ExidyTapeSystem.js';
 import ArrayTape from './ExidyArrayTape.js';
@@ -24,6 +24,24 @@ export const CPU_CYCLES_PER_SECOND = 4000000;
 //   300rpm, 16 sectors per track, 4MHz CPU
 //   (4 * 10^6) / ((300 / 60) * 16) = 50000
 const CYCLES_PER_DISK_TICK = 50000;
+
+// A .snp snapshot is a 28 byte CPU header and 64K of memory; ours may add the disk state
+const SNP_HEADER_LENGTH = 28;
+const SNP_DISK_MAGIC = 'EXIDY-DISK-STATE-1\n';
+
+function readSnpExtension(data: Uint8Array): ExidyDiskSystemState | null {
+    const extension = data.subarray(SNP_HEADER_LENGTH + 0x10000);
+    if (extension.length <= SNP_DISK_MAGIC.length) return null;
+    const text = new TextDecoder().decode(extension);
+    if (!text.startsWith(SNP_DISK_MAGIC)) return null;
+    try {
+        return JSON.parse(text.substring(SNP_DISK_MAGIC.length));
+    }
+    catch (e) {
+        console.warn('Ignoring unreadable disk state in snapshot', e);
+        return null;
+    }
+}
 
 // How often the emulator gets a slice of time to run
 const TIMER_INTERVAL_MS = 5;
@@ -146,19 +164,35 @@ export default class ExidySorcerer {
         this.memorySystem.loadRomPack8K(data);
     }
 
+    /**
+     * Load a snapshot: the CPU, all 64K of memory and, if the snapshot has it,
+     * the disk controller state (see saveSnpToArray).
+     */
     public loadSnpFromArray(data: Uint8Array): void {
-        this.memorySystem.load(data, 0x0000, 28);
+        this.memorySystem.load(data.subarray(0, SNP_HEADER_LENGTH + 0x10000), 0x0000, SNP_HEADER_LENGTH);
         this.memorySystem.updateCharacters();
         this.memorySystem.updateScreen();
         this.cpu.load(data);
+        const disks = readSnpExtension(data);
+        if (disks && this.diskSystem) this.diskSystem.setState(disks);
     }
 
-    /** Snapshot the CPU and all 64K of memory in .snp format. */
+    /**
+     * Snapshot the CPU and all 64K of memory in .snp format, followed by the disk
+     * controller state. A snapshot taken in the middle of a disk transfer needs that:
+     * the CPU may be waiting for the drive to reach a sector, and would wait forever if
+     * the drive were not running. Programs that read .snp files only read the first
+     * 28 + 65536 bytes, so they ignore the extra state.
+     */
     public saveSnpToArray(): Uint8Array {
         const header = this.cpu.save();
-        const data = new Uint8Array(header.length + 0x10000);
+        const extension = this.diskSystem
+            ? new TextEncoder().encode(SNP_DISK_MAGIC + JSON.stringify(this.diskSystem.getState()))
+            : new Uint8Array(0);
+        const data = new Uint8Array(header.length + 0x10000 + extension.length);
         data.set(header, 0);
         data.set(this.memorySystem.getMem(0, 0x10000), header.length);
+        data.set(extension, header.length + 0x10000);
         return data;
     }
 

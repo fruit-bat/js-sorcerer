@@ -1,7 +1,7 @@
 'use strict';
 
 import ExidyDisk from './ExidyDisk.js';
-import ExidyDiskDrive from './ExidyDiskDrive.js';
+import ExidyDiskDrive, { ExidyDiskDriveState } from './ExidyDiskDrive.js';
 import Memory from './ExidyMemory.js';
 import MemorySystem from './ExidyMemorySystem.js';
 
@@ -9,6 +9,12 @@ export const MEM_DISK_REG_START = 0xBE00;
 export const MEM_DISK_REG_LEN = 0x10;
 
 const NO_DRIVE = 0x40;
+
+export interface ExidyDiskSystemState {
+    /** The selected drive (0-3), or -1 for none. */
+    activeDrive: number;
+    drives: ExidyDiskDriveState[];
+}
 
 /**
  * The memory mapped Exidy disk controller (registers at 0xBE00 - 0xBE02).
@@ -111,6 +117,27 @@ export default class ExidyDiskSystem implements Memory {
             this._drives[i].tick();
         }
         if (this._activeDrive !== null && !this._activeDrive.active()) {
+            this._activeDrive = null;
+            this._activeDriveNumber = NO_DRIVE;
+        }
+    }
+
+    /** The controller and drive state, for snapshots. */
+    public getState(): ExidyDiskSystemState {
+        return {
+            activeDrive: this._activeDrive !== null ? this._activeDriveNumber : -1,
+            drives: this._drives.map(d => d.getState()),
+        };
+    }
+
+    public setState(state: ExidyDiskSystemState): void {
+        state.drives.forEach((d, i) => { if (this._drives[i]) this._drives[i].setState(d); });
+        const drive = state.activeDrive >= 0 ? this._drives[state.activeDrive] : undefined;
+        if (drive && drive.active()) {
+            this._activeDrive = drive;
+            this._activeDriveNumber = state.activeDrive;
+        }
+        else {
             this._activeDrive = null;
             this._activeDriveNumber = NO_DRIVE;
         }

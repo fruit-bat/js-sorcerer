@@ -19,6 +19,8 @@ export default class ExidyDiskDrive {
         this._seekTrack = 0;
         this._seekSector = 0;
         this._disk = null;
+        // What motorListener was last told, so every change is reported exactly once
+        this._motorOn = false;
         /** Number of bytes read from the disk so far; watch it to show read activity. */
         this.readCount = 0;
         this.motorListener = null;
@@ -87,6 +89,17 @@ export default class ExidyDiskDrive {
     active() {
         return this._activeCount > 0;
     }
+    /** True while the drive motor runs (and its activity light is on). */
+    get motorOn() {
+        return this._motorOn;
+    }
+    setMotor(on) {
+        if (on === this._motorOn)
+            return;
+        this._motorOn = on;
+        if (this.motorListener)
+            this.motorListener(on);
+    }
     activate() {
         this._dataReady = false;
         this._sectorIndex = 0;
@@ -94,20 +107,43 @@ export default class ExidyDiskDrive {
         if (this._disk !== null && this._activeCount === 0) {
             this._activeCount = ACTIVE_FOR_TICKS;
             this.seekDisk();
-            if (this.motorListener)
-                this.motorListener(true);
+            this.setMotor(true);
         }
     }
     deactivate() {
-        const wasActive = this.active();
         this._activeCount = 0;
         this._sectorNumber = 0;
         this._trackNumber = 0;
         this._newSector = false;
         this._dataReady = false;
         this._sectorIndex = 0;
-        if (wasActive && this.motorListener)
-            this.motorListener(false);
+        // Also reached when the activity count has just run out in tick()
+        this.setMotor(false);
+    }
+    /** The drive's moving parts, for snapshots. The disk itself is not included. */
+    getState() {
+        return {
+            activeCount: this._activeCount,
+            sectorNumber: this._sectorNumber,
+            trackNumber: this._trackNumber,
+            newSector: this._newSector,
+            sectorIndex: this._sectorIndex,
+            dataReady: this._dataReady,
+            seekTrack: this._seekTrack,
+            seekSector: this._seekSector,
+        };
+    }
+    setState(state) {
+        // A drive with no disk in it cannot be running
+        this._activeCount = this._disk !== null ? state.activeCount : 0;
+        this._sectorNumber = state.sectorNumber;
+        this._trackNumber = state.trackNumber;
+        this._newSector = state.newSector;
+        this._sectorIndex = state.sectorIndex;
+        this._dataReady = state.dataReady;
+        this._seekTrack = state.seekTrack;
+        this._seekSector = state.seekSector;
+        this.setMotor(this.active());
     }
     reset() {
         this.deactivate();

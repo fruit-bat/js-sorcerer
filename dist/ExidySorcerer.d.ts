@@ -37,8 +37,18 @@ export default class ExidySorcerer {
     get screenCanvas(): HTMLCanvasElement;
     ejectRom(): void;
     loadRomFromArray(data: Uint8Array): void;
+    /**
+     * Load a snapshot: the CPU, all 64K of memory and, if the snapshot has it,
+     * the disk controller state (see saveSnpToArray).
+     */
     loadSnpFromArray(data: Uint8Array): void;
-    /** Snapshot the CPU and all 64K of memory in .snp format. */
+    /**
+     * Snapshot the CPU and all 64K of memory in .snp format, followed by the disk
+     * controller state. A snapshot taken in the middle of a disk transfer needs that:
+     * the CPU may be waiting for the drive to reach a sector, and would wait forever if
+     * the drive were not running. Programs that read .snp files only read the first
+     * 28 + 65536 bytes, so they ignore the extra state.
+     */
     saveSnpToArray(): Uint8Array;
     obtainDiskSystem(): Promise<ExidyDiskSystem>;
     load(snap: string): void;

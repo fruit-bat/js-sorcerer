@@ -4,6 +4,17 @@ import ExidyDisk from './ExidyDisk.js';
 import { SECTORS_PER_TRACK, NUMBER_OF_TRACKS, BYTES_PER_SECTOR, ACTIVE_FOR_TICKS } from './ExidyDiskConsts.js';
 import Monostable from './ExidyMonostable.js';
 
+export interface ExidyDiskDriveState {
+    activeCount: number;
+    sectorNumber: number;
+    trackNumber: number;
+    newSector: boolean;
+    sectorIndex: number;
+    dataReady: boolean;
+    seekTrack: number;
+    seekSector: number;
+}
+
 /**
  * One Micropolis-style hard-sectored drive of the Exidy disk system.
  *
@@ -24,6 +35,8 @@ export default class ExidyDiskDrive {
     private _disk: ExidyDisk = null;
     private _unitNumber: number;
     private _writeMonostable: Monostable;
+    // What motorListener was last told, so every change is reported exactly once
+    private _motorOn = false;
 
     /** Number of bytes read from the disk so far; watch it to show read activity. */
     public readCount = 0;
@@ -113,6 +126,17 @@ export default class ExidyDiskDrive {
         return this._activeCount > 0;
     }
 
+    /** True while the drive motor runs (and its activity light is on). */
+    public get motorOn(): boolean {
+        return this._motorOn;
+    }
+
+    private setMotor(on: boolean): void {
+        if (on === this._motorOn) return;
+        this._motorOn = on;
+        if (this.motorListener) this.motorListener(on);
+    }
+
     public activate(): void {
         this._dataReady = false;
         this._sectorIndex = 0;
@@ -120,19 +144,46 @@ export default class ExidyDiskDrive {
         if (this._disk !== null && this._activeCount === 0) {
             this._activeCount = ACTIVE_FOR_TICKS;
             this.seekDisk();
-            if (this.motorListener) this.motorListener(true);
+            this.setMotor(true);
         }
     }
 
     private deactivate(): void {
-        const wasActive = this.active();
         this._activeCount = 0;
         this._sectorNumber = 0;
         this._trackNumber = 0;
         this._newSector = false;
         this._dataReady = false;
         this._sectorIndex = 0;
-        if (wasActive && this.motorListener) this.motorListener(false);
+        // Also reached when the activity count has just run out in tick()
+        this.setMotor(false);
+    }
+
+    /** The drive's moving parts, for snapshots. The disk itself is not included. */
+    public getState(): ExidyDiskDriveState {
+        return {
+            activeCount: this._activeCount,
+            sectorNumber: this._sectorNumber,
+            trackNumber: this._trackNumber,
+            newSector: this._newSector,
+            sectorIndex: this._sectorIndex,
+            dataReady: this._dataReady,
+            seekTrack: this._seekTrack,
+            seekSector: this._seekSector,
+        };
+    }
+
+    public setState(state: ExidyDiskDriveState): void {
+        // A drive with no disk in it cannot be running
+        this._activeCount = this._disk !== null ? state.activeCount : 0;
+        this._sectorNumber = state.sectorNumber;
+        this._trackNumber = state.trackNumber;
+        this._newSector = state.newSector;
+        this._sectorIndex = state.sectorIndex;
+        this._dataReady = state.dataReady;
+        this._seekTrack = state.seekTrack;
+        this._seekSector = state.seekSector;
+        this.setMotor(this.active());
     }
 
     public reset(): void {

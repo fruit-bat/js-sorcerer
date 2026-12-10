@@ -118,6 +118,26 @@ export default class ExidyDiskSystem {
             this._activeDriveNumber = NO_DRIVE;
         }
     }
+    /** The controller and drive state, for snapshots. */
+    getState() {
+        return {
+            activeDrive: this._activeDrive !== null ? this._activeDriveNumber : -1,
+            drives: this._drives.map(d => d.getState()),
+        };
+    }
+    setState(state) {
+        state.drives.forEach((d, i) => { if (this._drives[i])
+            this._drives[i].setState(d); });
+        const drive = state.activeDrive >= 0 ? this._drives[state.activeDrive] : undefined;
+        if (drive && drive.active()) {
+            this._activeDrive = drive;
+            this._activeDriveNumber = state.activeDrive;
+        }
+        else {
+            this._activeDrive = null;
+            this._activeDriveNumber = NO_DRIVE;
+        }
+    }
     reset() {
         for (let i = 0; i < this._drives.length; ++i) {
             this._drives[i].reset();

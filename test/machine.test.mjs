@@ -98,6 +98,45 @@ test('reset stops the tape motor', async () => {
   assert.deepEqual(events, [true, false]);
 });
 
+test('drive motor (activity light) turns off when the drive has been idle', async () => {
+  const s = await createSorcerer();
+  const ds = await s.obtainDiskSystem();
+  const drive = ds.getDiskDrive(0);
+  drive.insert(new ExidyArrayDisk(new Uint8Array(270 * 16 * 77)));
+  const events = [];
+  drive.motorListener = on => events.push(on);
+  ds.writeByte(0xBE00, 0x20); // select drive A
+  assert.ok(drive.motorOn);
+  for (let i = 0; i < 1601; i++) ds.tick(); // no accesses for longer than the activity time
+  assert.ok(!drive.motorOn);
+  assert.deepEqual(events, [true, false]);
+});
+
+// Each 270 byte sector ends with a checksum of bytes 1 to 268 (add with carry);
+// CP/M reports BAD SECTOR when it does not match
+function badSectors(disk) {
+  const bad = [];
+  for (let start = 0; start < disk.length; start += 270) {
+    let sum = 0, carry = 0;
+    for (let i = start + 1; i < start + 269; i++) {
+      sum += disk[i] + carry;
+      carry = sum >> 8;
+      sum &= 0xff;
+    }
+    if (sum !== disk[start + 269]) bad.push(start / 270);
+  }
+  return bad;
+}
+
+test('disk images have valid sector checksums', {
+  skip: !haveMedia('disks', 'bootable.dsk'),
+}, () => {
+  for (const name of ['blank', 'bootable', 'utils', 'programs']) {
+    if (!haveMedia('disks', `${name}.dsk`)) continue;
+    assert.deepEqual(badSectors(media('disks', `${name}.dsk`)), [], `${name}.dsk bad sectors`);
+  }
+});
+
 test('boots CP/M from disk and lists a directory', {
   skip: !haveMedia('disks', 'bootable.dsk') || !haveMedia('disks', 'utils.dsk'),
 }, async () => {
@@ -170,12 +209,74 @@ test('generates sound samples from the parallel port', async () => {
   assert.doesNotThrow(() => s.runCycles(10000));
 });
 
+test('a snapshot taken during a disk read restores into a fresh machine', {
+  skip: !haveMedia('disks', 'bootable.dsk') || !haveMedia('disks', 'programs.dsk'),
+}, async () => {
+  const disks = () => [
+    new ExidyArrayDisk(media('disks', 'bootable.dsk')),
+    new ExidyArrayDisk(media('disks', 'bootable.dsk')),
+    new ExidyArrayDisk(media('disks', 'programs.dsk')),
+  ];
+  const s = await bootCpm(disks());
+  type(s, 'C:DDT C:EXBASIC.COM\r');
+  runMs(s, 400); // part way through reading the file
+  const snap = s.saveSnpToArray();
+
+  // Without the disk state the CPU waited forever for a sector from a stopped drive
+  const t = await bootMonitor();
+  const ds = await t.obtainDiskSystem();
+  disks().forEach((d, unit) => ds.insertDisk(d, unit));
+  t.loadSnpFromArray(snap);
+  assert.ok(ds.getDiskDrive(2).motorOn, 'drive C is running again');
+  assert.ok(runUntil(t, /NEXT\s+PC\s*\n\s*6000/, 30000), screenText(t));
+});
+
+test('a snapshot taken half way through writing a sector restores with a copy of the disk', {
+  skip: !haveMedia('disks', 'bootable.dsk') || !haveMedia('disks', 'blank.dsk'),
+}, async () => {
+  const target = media('disks', 'blank.dsk');
+  const s = await bootCpm([new ExidyArrayDisk(media('disks', 'bootable.dsk')), new ExidyArrayDisk(target)]);
+  const tpa = s.memorySystem.getMem(0x100, 0x1000);
+  tpa.forEach((_, i) => { tpa[i] = (i * 7 + 3) & 0xff; });
+  const pattern = tpa.slice();
+  const disk = (await s.obtainDiskSystem()).getDiskDrive(1).disk;
+  let written = 0;
+  const write = disk.write.bind(disk);
+  disk.write = (...args) => { written++; return write(...args); };
+  type(s, 'SAVE 16 B:TEST.COM\r');
+  while (written < 270 * 5 + 100) runMs(s, 1); // part way through the sixth sector
+
+  // Restore the snapshot, with the disk as it was at that moment, into a fresh machine
+  const snap = s.saveSnpToArray();
+  const copy = target.slice();
+  const t = await bootMonitor();
+  const ds = await t.obtainDiskSystem();
+  ds.insertDisk(new ExidyArrayDisk(media('disks', 'bootable.dsk')), 0);
+  ds.insertDisk(new ExidyArrayDisk(copy), 1);
+  t.loadSnpFromArray(snap);
+  assert.ok(runUntil(t, /SAVE 16 B:TEST\.COM\s*\n+A>/, 30000), screenText(t));
+  assert.doesNotMatch(screenText(t), /ERR|CANNOT/);
+
+  // Every sector is intact and the whole file is on the disk
+  assert.deepEqual(badSectors(copy), []);
+  const sectors = new Set();
+  for (let start = 0; start < copy.length; start += 270) {
+    sectors.add(Buffer.from(copy.subarray(start + 13, start + 269)).toString('hex'));
+  }
+  for (let block = 0; block < pattern.length; block += 256) {
+    const data = Buffer.from(pattern.subarray(block, block + 256)).toString('hex');
+    assert.ok(sectors.has(data), `block ${block / 256} of the file is on the disk`);
+  }
+});
+
 test('snapshots save and load', { skip: !haveMedia('snaps', 'galx.snp') }, async () => {
   const snap = media('snaps', 'galx.snp');
   let s = await createSorcerer();
   s.loadSnpFromArray(snap);
-  // Saving straight after loading gives back the same file
-  assert.deepEqual(s.saveSnpToArray(), snap);
+  // Saving straight after loading gives back the same file, followed by our disk state
+  const again = s.saveSnpToArray();
+  assert.deepEqual(again.subarray(0, snap.length), snap);
+  assert.match(new TextDecoder().decode(again.subarray(snap.length)), /^EXIDY-DISK-STATE-1\n\{/);
 
   // A saved running machine restores into a fresh one
   runMs(s, 500);
