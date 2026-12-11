@@ -139,8 +139,26 @@ export default class ExidySorcerer {
         this.ready.catch(err => console.error('Exidy Sorcerer failed to start', err));
 
         new DropZone(this.memorySystem.screenCanvas, (buffer) => {
-            this.ready.then(() => this.loadSnpFromArray(new Uint8Array(buffer)));
+            const data = new Uint8Array(buffer);
+            // Anything else dropped here, such as a disk image, would fill memory with junk
+            if (!ExidySorcerer.isSnapshot(data)) {
+                console.warn(`Not loaded: a dropped file of ${data.length} bytes is not a .snp snapshot`);
+                return;
+            }
+            this.ready.then(() => this.loadSnpFromArray(data));
         });
+    }
+
+    /**
+     * Whether data is a .snp snapshot: the header and 64K of memory, followed by
+     * nothing or by the disk state that saveSnpToArray adds.
+     */
+    public static isSnapshot(data: Uint8Array): boolean {
+        const length = SNP_HEADER_LENGTH + 0x10000;
+        if (data.length === length) return true;
+        if (data.length < length + SNP_DISK_MAGIC.length) return false;
+        const magic = new TextDecoder().decode(data.subarray(length, length + SNP_DISK_MAGIC.length));
+        return magic === SNP_DISK_MAGIC;
     }
 
     /** Resolves once the ROMs have loaded and the machine has been reset. */
@@ -169,6 +187,9 @@ export default class ExidySorcerer {
      * the disk controller state (see saveSnpToArray).
      */
     public loadSnpFromArray(data: Uint8Array): void {
+        if (data.length < SNP_HEADER_LENGTH + 0x10000) {
+            throw new Error(`A snapshot is at least ${SNP_HEADER_LENGTH + 0x10000} bytes, not ${data.length}`);
+        }
         this.memorySystem.load(data.subarray(0, SNP_HEADER_LENGTH + 0x10000), 0x0000, SNP_HEADER_LENGTH);
         this.memorySystem.updateCharacters();
         this.memorySystem.updateScreen();

@@ -31,6 +31,11 @@ export default class ExidySorcerer {
     private readRom;
     private readMonitorRom;
     constructor(filesystem: ExidyFile);
+    /**
+     * Whether data is a .snp snapshot: the header and 64K of memory, followed by
+     * nothing or by the disk state that saveSnpToArray adds.
+     */
+    static isSnapshot(data: Uint8Array): boolean;
     /** Resolves once the ROMs have loaded and the machine has been reset. */
     whenReady(): Promise<void>;
     get keyboard(): Keyboard;

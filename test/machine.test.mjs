@@ -289,3 +289,14 @@ test('snapshots save and load', { skip: !haveMedia('snaps', 'galx.snp') }, async
   runMs(t, 200);
   assert.deepEqual(t.saveSnpToArray(), s.saveSnpToArray());
 });
+
+test('only snapshots are taken for snapshots', { skip: !haveMedia('snaps', 'galx.snp') || !haveMedia('disks', 'blank.dsk') }, async () => {
+  const s = await createSorcerer();
+  const isSnapshot = s.constructor.isSnapshot;
+  assert.ok(isSnapshot(media('snaps', 'galx.snp')));
+  assert.ok(isSnapshot(s.saveSnpToArray()));
+  // A disk image dropped on the screen must not be loaded into memory
+  assert.ok(!isSnapshot(media('disks', 'blank.dsk')));
+  assert.ok(!isSnapshot(new Uint8Array(100)));
+  assert.throws(() => s.loadSnpFromArray(new Uint8Array(100)), /at least/);
+});
